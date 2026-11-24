@@ -64,11 +64,13 @@ export function createChatGPTIntegration({app,safeStorage,shell,dialog,getWindow
   busy=true;const controller=new AbortController();requests.set(id,controller);
   try{
    const payload=message.payload;
-   if(!payload||JSON.stringify(payload).length>24*1024*1024||payload.model!==selected||!selected)throw Error('Select this ChatGPT model in Settings before using it.');
+   if(!payload||!selected)throw Error('Select a ChatGPT model in Settings before using it.');
+   if(payload.model!==selected)throw Error('The chat model and your saved ChatGPT model differ. Select the model again in Settings → ChatGPT, then retry.');
+   if(Buffer.byteLength(JSON.stringify(payload))>24*1024*1024)throw Object.assign(Error('ChatGPT request entity too large. Try fewer photos per message.'),{code:'request_too_large',status:413});
    const currentSession=await client.getSession();if(!currentSession.sharing)throw Error('ChatGPT plan-use permission is required.');
    // Recheck catalog entitlement each request; never substitute another account/model.
    const model=(await client.listModels()).find(m=>m.slug===selected);if(!model)throw Error('This model is no longer available to your ChatGPT account.');
-   if(Array.isArray(payload.input)&&payload.input.some(item=>Array.isArray(item.content)&&item.content.some(part=>part.type==='input_image'))&&!model.inputModalities?.includes('image'))throw Error('This model does not advertise image input. Choose an image-capable model.');
+   if(Array.isArray(payload.input)&&payload.input.some(item=>[item.content,item.output].some(parts=>Array.isArray(parts)&&parts.some(part=>part.type==='input_image')))&&!model.inputModalities?.includes('image'))throw Error('This model does not advertise image input. Choose an image-capable model.');
    if(effort&&!model.reasoningLevels?.includes(effort))throw Error('This reasoning level is no longer available.');
    const candidate=userTurns.get(payload.userTurnId),turn=candidate&&candidate.expires>Date.now()&&candidate.profile===currentSession.profileId&&candidate.model===selected?candidate:undefined;
    const remembered=!!currentSession.profileId&&(turn?consent.skipProfile===currentSession.profileId:consent.backgroundProfile===currentSession.profileId);
@@ -84,11 +86,11 @@ export function createChatGPTIntegration({app,safeStorage,shell,dialog,getWindow
    reply({done:true,text:response.text,output});
   }catch(error){
    // Never propagate SDK/network error objects, request bodies or credentials.
-   const known=['Select this ChatGPT model','ChatGPT plan-use','This model is no longer','This model does not advertise','This reasoning level','ChatGPT request cancelled'];
+   const known=['Select a ChatGPT model','The chat model and your saved ChatGPT model differ','ChatGPT request entity too large','ChatGPT plan-use','This model is no longer','This model does not advertise','This reasoning level','ChatGPT request cancelled'];
    const messages={subscription_sharing_usage_limit_exceeded:'ChatGPT plan usage limit reached. Manage usage and app limits in ChatGPT settings.',subscription_sharing_user_not_eligible:'This account or workspace is not eligible for ChatGPT plan use.',subscription_sharing_unsupported_capability:'This model or ChatGPT plan connection does not support the requested capability.',subscription_sharing_route_not_supported:'The requested ChatGPT plan operation is unsupported.'};
    const safeCode=typeof error.code==='string'&&/^[a-z_]{1,60}$/.test(error.code)?error.code:'request_failed';
    const safeStatus=Number.isInteger(error.status)?error.status:undefined;
-   const message=known.some(s=>error.message?.startsWith(s))?error.message:messages[error.code]||'ChatGPT request could not complete. Check connection, permission, model capability, or plan usage in Settings.';
+   const message=safeStatus===413?'ChatGPT request entity too large. Try fewer photos per message.':known.some(s=>error.message?.startsWith(s))?error.message:messages[error.code]||'ChatGPT request could not complete. Check connection, permission, model capability, or plan usage in Settings.';
    reply({error:message+' ['+safeCode+(safeStatus?' · HTTP '+safeStatus:'')+']',code:safeCode});
   }finally{requests.delete(id);busy=false;}
  });child.once('exit',()=>{for(const c of requests.values())c.abort();});}

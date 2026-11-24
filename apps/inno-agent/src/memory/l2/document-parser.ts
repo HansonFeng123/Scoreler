@@ -39,6 +39,8 @@ export class DocumentParseError extends Error {
 
 let parserInstance: LiteParse | null = null;
 
+let pagePreviewParser: LiteParse | null = null;
+
 async function getParser(): Promise<LiteParse> {
 	if (!parserInstance) {
 		const { LiteParse: LiteParseClass } = await import("@llamaindex/liteparse");
@@ -78,7 +80,7 @@ function validateFile(filePath: string): void {
 /**
  * Parse a document and extract text content.
  */
-export async function parseDocument(filePath: string): Promise<ParsedDocumentResult> {
+export async function parseDocument(filePath: string, {allowEmpty = false} = {}): Promise<ParsedDocumentResult> {
 	const resolved = resolve(filePath);
 	validateFile(resolved);
 
@@ -95,7 +97,7 @@ export async function parseDocument(filePath: string): Promise<ParsedDocumentRes
 	}
 
 	const text = result.text?.trim() ?? "";
-	if (!text) {
+	if (!text && !allowEmpty) {
 		throw new DocumentParseError(
 			"文件解析结果为空。可能是扫描件（需要 OCR）或文件内容为空。",
 			"EMPTY_RESULT",
@@ -115,11 +117,13 @@ export async function parseDocument(filePath: string): Promise<ParsedDocumentRes
 /**
  * Generate PNG screenshots of document pages.
  */
-export async function screenshotDocument(filePath: string, pageNumbers?: number[]): Promise<ScreenshotResult[]> {
+export async function screenshotDocument(filePath: string, pageNumbers?: number[], {highResolution = false} = {}): Promise<ScreenshotResult[]> {
 	const resolved = resolve(filePath);
 	validateFile(resolved);
 
-	const parser = await getParser();
+	const parser = highResolution
+		? pagePreviewParser ??= new (await import("@llamaindex/liteparse")).LiteParse({ocrEnabled:false,dpi:250})
+		: await getParser();
 
 	try {
 		return await parser.screenshot(resolved, pageNumbers, true);

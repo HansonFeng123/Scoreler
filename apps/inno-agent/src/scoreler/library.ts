@@ -4,9 +4,48 @@ import { mkdir, readFile, writeFile, readdir, stat, realpath } from 'node:fs/pro
 import { basename, extname, join, relative, isAbsolute, posix } from 'node:path';
 import { studentStore, StudentError } from './store.js';
 import { parseDocument } from '../memory/l2/document-parser.js';
+import {studyFileLimit,studyFileLimitMiB} from '../shared/study-file-limits.js';
+import {recognizePdfPages} from './pdf-ocr.js';
 
-export interface LibraryDocument { id:string; name:string; source:string; hash:string; size:number; status:'indexing'|'ready'|'error'; folderId?:string; relativePath?:string; pages?:number; citationKind?:'page'|'section'; indexedAt?:string|null; error?:string; modifiedMs?:number }
-export interface AuthorizedFolder { id:string; path:string; name:string; enabled:boolean; lastScan?:string; error?:string }
+interface StudyPage {pageNumber:number;text:string;ocr?:true}
+const PDF_INDEX_VERSION=3;
+const pdfCache=new Map<string,Promise<StudyPage[]>>();
+const pdfName=(name:string)=>extname(name).toLowerCase()==='.pdf';
+function extractPdf(filePath:string,data:Buffer):Promise<StudyPage[]> {
+ const hash=createHash('sha256').update(data).digest('hex');
+ const cached=pdfCache.get(hash);
+ if(cached){pdfCache.delete(hash);pdfCache.set(hash,cached);return cached;}
+ const task=(async()=>{
+  const {pages}=await parseDocument(filePath,{allowEmpty:true});
+  const missing=pages.filter(page=>!page.text.trim()).map(page=>page.pageNumber);
+  if(!missing.length){if(!pages.length)throw new StudentError('No readable pages found in this PDF.');return pages;}
+  let recognized:Map<number,string>;
+  try{recognized=await recognizePdfPages(filePath,missing);}catch(error){
+   if(missing.length!==pages.length)return pages;
+   throw new StudentError(error instanceof Error?error.message:'PDF text recognition failed.');
+  }
+  const result=pages.map(page=>{
+   const text=recognized.get(page.pageNumber);
+   return text?{...page,text,ocr:true as const}:page;
+  });
+  if(!result.some(page=>page.text.trim()))throw new StudentError('No readable text was found after OCR. Check that the scan is legible and uses an installed Windows OCR language.');
+  return result;
+ })();
+ pdfCache.set(hash,task);
+ if(pdfCache.size>6)pdfCache.delete(pdfCache.keys().next().value!);
+ void task.catch(()=>{if(pdfCache.get(hash)===task)pdfCache.delete(hash);});
+ return task;
+}
+
+export function studyPageText(pages:StudyPage[]){
+ return pages.map(page=>{
+  const label=page.pageNumber>0?`[Page ${page.pageNumber}${page.ocr?' · OCR':''}]\n`:'';
+  return `${label}${page.text.trim()?page.text:'[No readable text recovered on this page.]'}`;
+ }).join('\n\n');
+}
+
+export interface LibraryDocument { id:string; name:string; source:string; hash:string; size:number; status:'indexing'|'ready'|'error'; folderId?:string; relativePath?:string; pages?:number; ocrPages?:number; citationKind?:'page'|'section'; indexedAt?:string|null; error?:string; modifiedMs?:number; pdfIndexVersion?:number }
+export interface AuthorizedFolder { id:string; path:string; name:string; enabled:boolean; lastScan?:string; error?:string; agentOnly?:boolean }
 const extensions=new Set(['.pdf','.docx','.txt','.md','.csv','.json','.xlsx','.pptx']);
 export const supportsStudyFile=(name:string)=>extensions.has(extname(name).toLowerCase());
 const queues=new Map<string,Promise<void>>();
@@ -15,12 +54,12 @@ export async function importStudyDocument(dataDir:string, input:{name:string;dat
  const store=studentStore(dataDir);
  const name=basename(input.name.replaceAll('\\','/')).slice(0,200),ext=extname(name).toLowerCase();
  if(!extensions.has(ext))throw new StudentError('Supported: PDF, DOCX, XLSX, PPTX, Markdown, text, CSV, JSON');
- if(input.data.length>20*1024*1024)throw new StudentError('File limit: 20 MB');
+ if(!input.data.length||input.data.length>studyFileLimit(name))throw new StudentError(`File must be nonempty and no larger than ${studyFileLimitMiB(name)} MiB`);
  const hash=createHash('sha256').update(input.data).digest('hex');
  const old=store.findDocument<LibraryDocument>(input.source,input.folderId,input.relativePath);
- if(old?.hash===hash&&old.status==='ready')return store.put('documents',{...old,modifiedMs:input.modifiedMs??old.modifiedMs});
+ if(old?.hash===hash&&old.status==='ready'&&(!pdfName(name)||old.pdfIndexVersion===PDF_INDEX_VERSION))return store.put('documents',{...old,modifiedMs:input.modifiedMs??old.modifiedMs});
  const id=old?.id??randomUUID();
- const doc:LibraryDocument={id,name,source:input.source.slice(0,1000),hash,size:input.data.length,status:'indexing',folderId:input.folderId,relativePath:input.relativePath,indexedAt:null,modifiedMs:input.modifiedMs};
+ const doc:LibraryDocument={id,name,source:input.source.slice(0,1000),hash,size:input.data.length,status:'indexing',folderId:input.folderId,relativePath:input.relativePath,indexedAt:null,modifiedMs:input.modifiedMs,...(pdfName(name)?{pdfIndexVersion:PDF_INDEX_VERSION}:{})};
  store.put('documents',doc);
  store.indexDocument(id,doc.source,[]);
  // Serialize import/index jobs to prevent stale results from overwriting a changed document.
@@ -31,11 +70,11 @@ export async function importStudyDocument(dataDir:string, input:{name:string;dat
    const directory=join(dataDir,'study-materials');await mkdir(directory,{recursive:true});
    const filePath=join(directory,`${id}${ext}`);await writeFile(filePath,data);
    const pages=await extractStudyPages(filePath,data);
-   if(!pages.some(p=>p.text.trim()))throw new Error('No readable text found. Scanned PDFs require OCR.');
+   if(!pages.some(p=>p.text.trim()))throw new Error('No readable text found in this file.');
    const current=store.get<LibraryDocument>('documents',id);
    if(!current||current.hash!==hash)return;
-   store.indexDocument(id,doc.source,pages);
-   store.put('documents',{...doc,status:'ready',pages:ext==='.pdf'?pages.length:undefined,citationKind:ext==='.pdf'?'page':'section',indexedAt:new Date().toISOString()});
+   store.indexDocument(id,doc.source,pages.map(page=>page.ocr?{...page,text:'[OCR transcription]\n'+page.text}:page));
+   store.put('documents',{...doc,status:'ready',pages:ext==='.pdf'?pages.length:undefined,ocrPages:ext==='.pdf'?pages.reduce((count,page)=>count+Number(!!page.ocr),0):undefined,citationKind:ext==='.pdf'?'page':'section',indexedAt:new Date().toISOString()});
   }catch(error){const current=store.get<LibraryDocument>('documents',id);if(current?.hash===hash)store.put('documents',{...doc,status:'error',error:error instanceof Error?error.message:'Indexing failed'});}
  });
  queues.set(dataDir,next);void next.finally(()=>{if(queues.get(dataDir)===next)queues.delete(dataDir);});
@@ -55,7 +94,7 @@ export function scanStudyFolders(dataDir:string):Promise<void>{
  const running=scanning.get(dataDir);if(running)return running;
  const operation=(async()=>{
   const store=studentStore(dataDir);
-  for(const folder of store.list<AuthorizedFolder>('folders').filter(f=>f.enabled)){
+  for(const folder of store.list<AuthorizedFolder>('folders').filter(f=>f.enabled&&!f.agentOnly)){
    const found=new Set<string>();
    try{
     const root=await realpath(folder.path);
@@ -68,9 +107,9 @@ export function scanStudyFolders(dataDir:string):Promise<void>{
       if(!entry.isFile()||!supportsStudyFile(entry.name))continue;
       const key=rel.replaceAll('\\','/');found.add(key);
       const info=await stat(resolved);
-      if(info.size>20*1024*1024)continue;
+      if(!info.size||info.size>studyFileLimit(entry.name))continue;
       const prior=store.findDocument<LibraryDocument>('',folder.id,key);
-      if(prior&&prior.modifiedMs===info.mtimeMs&&prior.size===info.size&&prior.status!=='indexing')continue;
+      if(prior&&prior.modifiedMs===info.mtimeMs&&prior.size===info.size&&prior.status!=='indexing'&&(!pdfName(entry.name)||prior.pdfIndexVersion===PDF_INDEX_VERSION||(prior.ocrPages===0&&prior.status==='ready')))continue;
       const data=await readFile(resolved);
       await importStudyDocument(dataDir,{name:entry.name,data,source:`${folder.name}/${key}`,folderId:folder.id,relativePath:key,modifiedMs:info.mtimeMs});
       await waitForIndexing(dataDir);
@@ -87,8 +126,9 @@ export function scanStudyFolders(dataDir:string):Promise<void>{
 export function monitorStudyFolders(dataDir:string){void scanStudyFolders(dataDir);const timer=setInterval(()=>void scanStudyFolders(dataDir),30000);timer.unref();return()=>clearInterval(timer);}
 
 function xmlText(value:string){return value.replace(/<[^>]*>/g,'').replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n:string)=>{const c=n[0].toLowerCase()==='x'?parseInt(n.slice(1),16):Number(n);return c<=0x10ffff?String.fromCodePoint(c):'';}).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');}
-export async function extractStudyPages(filePath:string,data:Buffer):Promise<Array<{pageNumber:number;text:string}>> {
+export async function extractStudyPages(filePath:string,data:Buffer):Promise<StudyPage[]> {
  const ext=extname(filePath).toLowerCase();
+ if(ext==='.pdf')return extractPdf(filePath,data);
  if(ext==='.docx'){const mammoth=await import('mammoth');return [{pageNumber:0,text:(await mammoth.extractRawText({buffer:data})).value}];}
  if(['.txt','.md','.csv','.json'].includes(ext))return [{pageNumber:0,text:data.toString('utf8')}];
  if(ext==='.xlsx'||ext==='.pptx'){

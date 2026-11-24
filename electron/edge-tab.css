@@ -1,0 +1,10 @@
+/* Keep the visible tabs the same size even when their native windows differ in width. */
+.desktop-edge-tab {
+  box-sizing: border-box;
+  inline-size: 8px;
+  block-size: 100dvh;
+  border-radius: 999px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}

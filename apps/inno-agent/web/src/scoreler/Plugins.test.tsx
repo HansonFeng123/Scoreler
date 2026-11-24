@@ -48,3 +48,19 @@ it('shows download progress, brings the review into view, and reports the comple
  await waitFor(()=>expect(notice).toHaveBeenCalledWith('Plugin installed. Find it in Toolbox.'));
  expect(screen.getByRole('button',{name:'Open tool'})).toBeTruthy();
 });
+
+it('exports a generated plugin with the user’s GitHub owner only after the export form is submitted',async()=>{
+ const meta={id:'study-example',owner:'Scoreler-Local',name:'Example widget',description:'Study example',version:'1.0.0',
+   scoreler:{min:'1.3.1',max:'1.99.99'},permissions:[]};
+ const digest='a'.repeat(64);
+ const api=vi.fn(async(action:string,_value?:unknown)=>action==='export-widget'?{exported:true,sha256:digest}:
+   {catalogue:[],installed:[{manifest:meta,origin:'generated',enabled:false}],appVersion:'1.4.5'});
+ window.scorelerDesktop={plugins:api} as any;
+ render(<Plugins en notice={vi.fn()}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Export ZIP'}));
+ expect(api.mock.calls.map(([action])=>action)).toEqual(['list']);
+ fireEvent.change(screen.getByRole('textbox',{name:'GitHub username'}),{target:{value:'StudentAuthor'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save ZIP'}));
+ expect(await screen.findByText(digest)).toBeTruthy();
+ expect(api).toHaveBeenCalledWith('export-widget',{id:'study-example',owner:'StudentAuthor'});
+});

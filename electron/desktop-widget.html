@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Scoreler</title><link rel="stylesheet" href="desktop-widget.css"><link rel="stylesheet" href="edge-tab.css"></head>
+<body>
+<header class="widget-header">
+ <span id="widget-icon" aria-hidden="true"></span>
+ <h1 id="title">Scoreler</h1>
+ <span class="widget-grip" aria-hidden="true"></span>
+</header>
+<button type="button" id="peek" class="desktop-edge-tab" hidden></button>
+<main>
+ <p id="status" role="status"></p>
+ <ul id="events"></ul>
+ <div id="shortcuts" hidden></div>
+ <textarea id="prompt" hidden maxlength="4000"></textarea>
+</main>
+<footer id="composer-action" hidden><button type="button" id="calendar"></button></footer>
+<span class="widget-resize" aria-hidden="true"></span>
+<script src="desktop-widget-ui.js"></script>
+</body></html>

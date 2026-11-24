@@ -8,7 +8,7 @@ export function setupStudyBrowser({home,getMainWindow,getPort}){
  const state=()=>({enabled,url:view?.webContents.getURL()||'',title:view?.webContents.getTitle()||'',loading:view?.webContents.isLoading()||false,back:view?.webContents.navigationHistory.canGoBack()||false,forward:view?.webContents.navigationHistory.canGoForward()||false,error,sites:remembered,savedSignIn:!!vault[currentOrigin()]});
  const currentOrigin=()=>{try{return new URL(browserUrl(view.webContents.getURL())).origin;}catch{return '';}};
  const emit=()=>{const main=getMainWindow();if(main&&!main.isDestroyed())main.webContents.send('scoreler-browser-state',state());};
- const authorize=e=>{const main=getMainWindow();if(!main||e.sender!==main.webContents||new URL(e.sender.getURL()).origin!==`http://127.0.0.1:${getPort()}`)throw Error('Unauthorized browser request');};
+ const authorize=e=>{const main=getMainWindow();if(!main||main.isDestroyed()||e.sender!==main.webContents||e.senderFrame!==main.webContents.mainFrame||new URL(e.sender.getURL()).origin!==`http://127.0.0.1:${getPort()}`)throw Error('Unauthorized browser request');};
  const persist=()=>{mkdirSync(dirname(file),{recursive:true});writeFileSync(file,JSON.stringify(remembered,null,2));};
  function ensure(){if(view&&!view.webContents.isDestroyed())return view;const ses=session.fromPartition(partition);ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));ses.setPermissionCheckHandler(()=>false);
   view=new WebContentsView({webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,allowRunningInsecureContent:false}});
@@ -21,9 +21,21 @@ export function setupStudyBrowser({home,getMainWindow,getPort}){
  }
  function hide(){if(view&&attached){const main=getMainWindow();if(main&&!main.isDestroyed())main.contentView.removeChildView(view);attached=false;}}
  ipcMain.handle('scoreler-browser',(e,action,data)=>{authorize(e);const main=getMainWindow();if(action==='state')return state();if(action==='enable'){if(typeof data!=='boolean')throw Error('Invalid browser preference');enabled=data;mkdirSync(dirname(preferenceFile),{recursive:true});writeFileSync(preferenceFile,JSON.stringify({enabled}));if(!enabled){hide();if(view&&!view.webContents.isDestroyed())view.webContents.close();view=null;error='';}emit();return state();}if(action==='open-link'){const url=new URL(String(data));if(!['https:','http:','mailto:'].includes(url.protocol))throw Error('Unsupported email link');void shell.openExternal(url.href);return state();}if(action==='hide'){hide();return state();}
-  if(!enabled)throw Error('Built-in browser is disabled. Enable it in Settings first.');
+  if(!enabled){
+   if(action==='bounds')return state();
+   throw Error('Built-in browser is disabled. Enable it in Settings first.');
+  }
   const target=ensure(),wc=target.webContents;
-  if(action==='bounds'){if(!wc.getURL()){hide();return state();}if(!data||!['x','y','width','height'].every(k=>Number.isFinite(data[k])))throw Error('Invalid bounds');const [width,height]=main.getContentSize();const x=Math.max(0,Math.min(width,Math.round(data.x))),y=Math.max(0,Math.min(height,Math.round(data.y)));if(data.width<=0||data.height<=0){hide();return state();}if(!attached){main.contentView.addChildView(target);attached=true;}target.setBounds({x,y,width:Math.max(1,Math.min(width-x,Math.round(data.width))),height:Math.max(1,Math.min(height-y,Math.round(data.height)))});}
+  if(action==='bounds'){
+   if(!wc.getURL()){hide();return state();}
+   if(!data||!['x','y','width','height'].every(k=>Number.isFinite(data[k])))throw Error('Invalid bounds');
+   const [width,height]=main.getContentSize(),zoom=main.webContents.getZoomFactor();
+   const x=Math.max(0,Math.min(width,Math.round(data.x*zoom))),y=Math.max(0,Math.min(height,Math.round(data.y*zoom)));
+   const w=Math.min(width-x,Math.floor(data.width*zoom)),h=Math.min(height-y,Math.floor(data.height*zoom));
+   if(w<=0||h<=0){hide();return state();}
+   if(!attached){main.contentView.addChildView(target);attached=true;}
+   target.setBounds({x,y,width:w,height:h});
+  }
   else if(action==='navigate'){const url=browserUrl(data);void wc.loadURL(url).catch(err=>{error=err.code||'Unable to open page';emit();});}
   else if(action==='back'&&wc.navigationHistory.canGoBack())wc.navigationHistory.goBack();
   else if(action==='forward'&&wc.navigationHistory.canGoForward())wc.navigationHistory.goForward();

@@ -1,6 +1,6 @@
 {
   "name": "scoreler-desktop",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "private": true,
   "description": "Scoreler is a personal AI agent focused on studying.",
   "author": "Inno Agent Contributors",
@@ -70,6 +70,8 @@
       "scripts/scoreler-cli-launch.cjs"
     ],
     "asarUnpack": [
+      "**/node_modules/sharp/**/*",
+      "**/node_modules/@img/**/*",
       "**/node_modules/node-pty/**/*",
       "**/node_modules/@homebridge/**/*",
       "**/node_modules/@injaneity/pi-computer-use/**/*",

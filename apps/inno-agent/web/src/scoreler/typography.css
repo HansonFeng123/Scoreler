@@ -1,0 +1,41 @@
+.scoreler {
+  --ui-font:"Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;
+  --ui-title:1.625rem;
+  --ui-section:1rem;
+  --ui-body:.875rem;
+  --ui-meta:.75rem;
+  --ui-line:1.5;
+  --inno-font-family-heading:var(--ui-font);
+  --inno-font-family-body:var(--ui-font);
+  font:400 var(--ui-body)/var(--ui-line) var(--ui-font);
+}
+.scoreler :is(button,input,textarea,select) {font-family:var(--ui-font)}
+.scoreler :is(.page-heading,.today-heading,.chat-welcome) h1 {
+  font-family:var(--ui-font);font-size:var(--ui-title);font-weight:600;line-height:1.25;letter-spacing:0;
+}
+.scoreler .today-heading h1 {font-variant-numeric:tabular-nums}
+.scoreler :is(.page-heading,.today-heading,.chat-welcome) p {font-size:var(--ui-body);line-height:var(--ui-line)}
+.scoreler :is(.settings-grid,.layout-editor,.today-widget,.plugins-page,.toolbox-grid) h2 {
+  font-family:var(--ui-font);font-size:var(--ui-section);font-weight:600;line-height:1.35;letter-spacing:0;
+}
+.scoreler :is(.settings-grid,.layout-editor,.today-widget,.plugins-page) h3 {
+  font-family:var(--ui-font);font-size:var(--ui-body);font-weight:600;line-height:1.35;letter-spacing:0;
+}
+.scoreler :is(.sidebar nav>button,.sidebar-toggle,.settings-nav,.sidebar-menu-trigger,.sidebar-menu-trigger span,
+.chat-history>button,.toolbox-tile strong,.button-row>button,.pane-heading) {font-size:var(--ui-body);line-height:1.4}
+.scoreler :is(.settings-grid,.layout-editor,.plugins-page) :is(button,input:not([type=color],[type=range]),select,textarea,label,legend,p) {
+  font-size:var(--ui-body);line-height:var(--ui-line);
+}
+.scoreler :is(.settings-grid,.layout-editor,.plugins-page) :is(.quiet-note,small,output,.update-version,.update-help) {
+  font-size:var(--ui-meta);line-height:1.45;
+}
+.scoreler .settings-grid :is(label,legend) {font-weight:500}
+.scoreler .settings-grid :is(input,select,textarea) {font-weight:400}
+.scoreler .settings-grid :is(input:not([type=range],[type=color],[type=checkbox]),select) {min-height:36px}
+.scoreler .settings-grid :is(button.primary,button.secondary) {font-weight:600}
+.scoreler .chat-history h3 {font-size:var(--ui-meta);font-weight:600}
+.scoreler .chat-history p {font-size:var(--ui-meta)}
+.scoreler .composer .resizable-chat-input textarea,.scoreler .home-chatbox textarea {font-size:var(--ui-body);line-height:var(--ui-line)}
+.scoreler .toolbox-tile-head {line-height:1}
+.scoreler .toolbox-tile>span:not(.toolbox-tile-head) {font-size:var(--ui-meta)}
+.scoreler :is(code,pre,samp) {font-family:"Cascadia Mono",Consolas,ui-monospace,monospace}

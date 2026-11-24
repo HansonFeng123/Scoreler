@@ -14,6 +14,8 @@ Example manifest:
 
 IDs and version strings are validated; unknown fields and any nonempty permission list are rejected. A package must match its catalog identity/version/checksum when installed from the catalog. Local imports are labeled as local and receive the same archive and compatibility checks. Duplicate installs and downgrades are rejected. Updates stage first and activate the registry atomically; a failure preserves the old registry.
 
+With icon support, the package manifest may include an optional `"icon"` name. Choose `chart-line`, `languages`, `atom`, `flask-conical`, `book-text`, `calculator`, or `puzzle`. Scoreler draws the chosen icon in the Toolbox using its own theme. An unrecognized name uses the default icon. Older Scoreler builds that do not support icons reject the new field.
+
 ## Tool environment
 
 From Scoreler 1.3.1, enabled installed plugins have cards in Toolbox and open in a main-process-owned WebContentsView inside the main window. The plugin receives no host preload. Bounds follow the visible tool slot; leaving the tool, reloading, disabling or uninstalling closes its renderer. This does not change the v1 package format.
@@ -31,6 +33,10 @@ This is a browser sandbox, not an operating-system container. A malicious tool c
 Disabling closes the selected tool. Uninstall removes its active package and registry entry; study records and other plugins are kept. V1 has no host-managed persistent plugin settings. Closing the tool discards its state. Successful updates may leave older content-addressed package files on disk; they are not active.
 
 The unit-converter example is in `examples/unit-converter`. Build a ZIP with `node scripts/build-plugin-zip.cjs examples/unit-converter output.zip`. Keep the output outside tracked source unless intentionally publishing a plugin release asset.
+
+Study Assistant can create interactive explainers and comparison cards in chat. **Save to Toolbox** installs the selected widget as a local plugin. In **Toolbox → Plugins → Installed plugins**, **Export ZIP** packages it as a standard v1 plugin with the GitHub username you enter as the manifest owner. The export reports its SHA-256. The ZIP contains the widget and its offline renderer. You can import it directly or attach it to a GitHub release and add the release details to a plugin catalog.
+
+Set the optional manifest field `"widget": true` to offer a plugin in **Today → Edit layout → Widgets**. Use the same `index.html` entry and size its content for a compact, resizable container. Today and desktop widgets run in the same plugin sandbox and receive the same appearance and locale context. Users choose whether to add a widget or show it on the desktop. Agent-generated widgets are available in the picker after **Save to Toolbox**. Use a Scoreler build that supports the `widget` field when importing an opt-in ZIP.
 
 ## Graphing calculator attribution
 

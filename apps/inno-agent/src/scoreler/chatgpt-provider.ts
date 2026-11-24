@@ -1,4 +1,5 @@
 import {chatGPTUserTurn} from './chatgpt-activity.js';
+import {fitChatGPTImages} from './chatgpt-image-budget.js';
 import {getCurrentSystemPrompt,getCurrentTools,normalizeContext} from '@earendil-works/pi-ai';
 import {randomUUID} from 'node:crypto';
 import {registerApiProvider} from '@earendil-works/pi-ai/compat';
@@ -21,7 +22,13 @@ export function studyRequest(model:string,context:Context){
    else if(c.type==='toolCall')input.push({type:'function_call',call_id:c.id.split('|')[0],name:c.name,namespace:'scoreler',arguments:JSON.stringify(c.arguments)});
    }
   }
-  else if(message.role==='toolResult')input.push({type:'function_call_output',call_id:message.toolCallId.split('|')[0],output:message.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')});
+  else if(message.role==='toolResult'){
+   const parts=message.content;
+   const output=parts.some(part=>part.type==='image')?parts.map(part=>part.type==='image'
+    ?{type:'input_image',image_url:'data:'+part.mimeType+';base64,'+part.data,detail:'high'}
+    :{type:'input_text',text:part.text}):parts.map(part=>part.type==='text'?part.text:'').join('\n');
+   input.push({type:'function_call_output',call_id:message.toolCallId.split('|')[0],output});
+  }
  }
  // Pi carries instructions and current tool declarations in transcript system messages.
  const functions=getCurrentTools(transcript.messages).map(t=>({type:'function',name:t.name,description:t.description,parameters:t.parameters,strict:false}));
@@ -38,6 +45,9 @@ export function streamChatGPT(model:Model<any>,context:Context,options?:SimpleSt
   try{
    if(!process.send||process.env.INNO_DESKTOP!=='1')throw Error('ChatGPT plan use requires the Scoreler desktop app.');
    options?.signal?.throwIfAborted();stream.push({type:'start',partial:output});
+   const payload={...studyRequest(model.id,context),userTurnId:chatGPTUserTurn()};
+   await fitChatGPTImages(payload,options?.signal);
+   options?.signal?.throwIfAborted();
    await new Promise<void>((resolve,reject)=>{
     const cleanup=()=>{process.off('message',receive);options?.signal?.removeEventListener('abort',cancel);clearTimeout(timer);};
     const cancel=()=>{abort();cleanup();reject(Error('ChatGPT request cancelled.'));};
@@ -67,7 +77,7 @@ export function streamChatGPT(model:Model<any>,context:Context,options?:SimpleSt
      }
     };
     process.on('message',receive);options?.signal?.addEventListener('abort',cancel,{once:true});timer=setTimeout(()=>{abort();cleanup();reject(Error('ChatGPT request timed out.'));},240_000);
-    process.send!({type:'scoreler-chatgpt-request',id,payload:{...studyRequest(model.id,context),userTurnId:chatGPTUserTurn()}},error=>{if(error){cleanup();reject(Error('Scoreler desktop connection closed.'));}});
+    process.send!({type:'scoreler-chatgpt-request',id,payload},error=>{if(error){cleanup();reject(Error('Scoreler desktop connection closed.'));}});
    });
    stream.push({type:'done',reason:output.stopReason as 'stop'|'toolUse',message:output});stream.end();
   }catch(error){output.stopReason=options?.signal?.aborted?'aborted':'error';output.errorMessage=error instanceof Error?error.message:'ChatGPT request failed';stream.push({type:'error',reason:output.stopReason,error:output});stream.end();}

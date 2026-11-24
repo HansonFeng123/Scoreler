@@ -3,9 +3,23 @@ import {it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup,waitFor,act} from '@testing-library/react';
 import {Toolbox,randomInteger} from './Toolbox.js';
 import {exportStudyHtml} from './studyExport.js';
+import {featureDragType} from './useFeatureLayout.js';
 vi.mock('./studyExport.js',()=>({exportStudyHtml:vi.fn(async()=>{})}));
 vi.mock('streamdown',()=>({Streamdown:({children}:any)=><p>{children}</p>}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();});
+it('uses the manifest icon and drops a plugin into the same order as built-in tools',async()=>{
+  const installed=[{enabled:true,manifest:{id:'science-toolkit',name:'Science Toolkit',description:'Science reference tools',version:'1.2.0',icon:'flask-conical'}}];
+  const move=vi.fn();
+
+  render(<Toolbox locale="en" notice={vi.fn()} move={move} installed={installed}/>);
+  const tile=await screen.findByRole('button',{name:/Science Toolkit/});
+  expect(tile.querySelector('.lucide-flask-conical')).not.toBeNull();
+  const dataTransfer={setData:vi.fn(),getData:vi.fn(()=> 'plugin:science-toolkit'),types:[featureDragType]};
+  fireEvent.dragStart(tile,{dataTransfer});
+  expect(dataTransfer.setData).toHaveBeenCalledWith(featureDragType,'plugin:science-toolkit');
+  fireEvent.drop(screen.getByRole('button',{name:/Countdown timer/}),{dataTransfer});
+  expect(move).toHaveBeenCalledWith('plugin:science-toolkit','toolbox','timer',['plugin:science-toolkit']);
+});
 it('uses rejection sampling and includes both integer endpoints',()=>{
   const random=vi.spyOn(crypto,'getRandomValues').mockImplementationOnce((array:any)=>{array[0]=4294967295;return array;}).mockImplementationOnce((array:any)=>{array[0]=0;return array;}).mockImplementationOnce((array:any)=>{array[0]=9;return array;});
   expect(randomInteger(1,10)).toBe(1);expect(randomInteger(1,10)).toBe(10);expect(random).toHaveBeenCalledTimes(3);expect(()=>randomInteger(4,1)).toThrow();

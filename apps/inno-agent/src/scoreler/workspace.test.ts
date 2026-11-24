@@ -1,11 +1,55 @@
+import {withChatFiles} from './chat-files.js';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {describe,it,expect} from 'vitest';import JSZip from 'jszip';
 import {saveStudentMemory,readStudentMemory,forgetStudentMemory,memoryPaths} from './memory.js';
 import {authorizeStudyFolder,extractStudyPages} from './library.js';
-import {renameDrawing,saveDrawing,loadDrawing,listWorkspace,readWorkspaceFile,uploadWorkspaceFile,createWorkspaceDirectory,scopedWorkspacePath,resolveStudyItem} from './workspace.js';
+import {renameDrawing,saveDrawing,loadDrawing,listWorkspace,readWorkspaceFile,uploadWorkspaceFile,createWorkspaceDirectory,scopedWorkspacePath,resolveStudyItem,writeWorkspaceText} from './workspace.js';
 import {StudentStore,studentStore} from './store.js';
 const setup=()=>mkdtempSync(join(tmpdir(),'scoreler-workspace-'));
+it('allows direct Downloads requests for one turn without importing or granting writes on reads',async()=>{
+ const dir=setup(),downloads=join(dir,'Downloads'),data=join(dir,'data'),outside=join(dir,'Downloads-backup');
+ mkdirSync(downloads);mkdirSync(outside);
+ const file=join(downloads,'课表.md'),unconnected=join(outside,'untouched.md');
+ writeFileSync(file,'Physics\r\nRoom A508');writeFileSync(unconnected,'outside');
+ await expect(readWorkspaceFile(data,undefined,file)).rejects.toThrow('outside connected folders');
+ let id='';
+ await withChatFiles('Find the timetable in Downloads',async()=>{
+  const root=(await listWorkspace(data)).roots?.find(root=>root.name==='Downloads');
+  expect(root).toMatchObject({chatOnly:true,write:false});id=root!.id;
+  expect((await listWorkspace(data,id)).entries?.map(entry=>entry.name)).toEqual(['课表.md']);
+  expect((await readWorkspaceFile(data,undefined,file)).text).toBe('Physics\r\nRoom A508');
+  await expect(writeWorkspaceText(data,id,'summary.txt',{mode:'create',text:'no'})).rejects.toThrow('did not ask to write');
+  await expect(readWorkspaceFile(data,undefined,unconnected)).rejects.toThrow('outside connected folders');
+ },downloads);
+ expect((await listWorkspace(data)).roots).toEqual([]);
+ await expect(readWorkspaceFile(data,id,'课表.md')).rejects.toThrow('current message');
+ await withChatFiles('请在下载文件夹里修改课表并保存结果',async()=>{
+  const read=await readWorkspaceFile(data,undefined,file);
+  const edit={mode:'replace',expectedRevision:read.revision!,oldText:'A508',newText:'A509'} as const;
+  await writeWorkspaceText(data,undefined,file,edit);
+  expect(readFileSync(file,'utf8')).toBe('Physics\r\nRoom A509');
+  await expect(writeWorkspaceText(data,id,'课表.md',edit)).rejects.toThrow('changed since it was read');
+  await writeWorkspaceText(data,id,'summary.txt',{mode:'create',text:'Summary'});
+  expect(readFileSync(join(downloads,'summary.txt'),'utf8')).toBe('Summary');
+ },downloads);
+ expect(studentStore(data).list('documents')).toHaveLength(0);
+ expect(studentStore(data).list('folders')).toHaveLength(0);
+});
+it('limits an explicit file to that file and ignores paths in pasted reference blocks',async()=>{
+ const dir=setup(),data=join(dir,'data'),file=join(dir,'study notes.txt'),other=join(dir,'other.txt');
+ writeFileSync(file,'Notes');writeFileSync(other,'Unrelated');
+ await withChatFiles('Read "'+file+'"',async()=>{
+  const root=(await listWorkspace(data)).roots?.find(root=>root.name==='study notes.txt');
+  expect(root).toMatchObject({file:'study notes.txt',write:false});
+  expect((await readWorkspaceFile(data,root!.id,'study notes.txt')).text).toBe('Notes');
+  await expect(readWorkspaceFile(data,root!.id,'other.txt')).rejects.toThrow('only names one file');
+  await expect(listWorkspace(data,root!.id)).rejects.toThrow('only names one file');
+ });
+ for(const prompt of ['Do not read "'+file+'"','Summarize this quote:\n> Read "'+file+'"','Summarize this snippet:\n~~~\nRead "'+file+'"\n~~~','Continue from earlier']){
+  await withChatFiles(prompt,async()=>expect((await listWorkspace(data)).roots).toHaveLength(0));
+ }
+});
 describe('persistent student knowledge',()=>{
  it('writes a readable file, updates facts and forgets them across reloads',()=>{const dir=setup();saveStudentMemory(dir,'preferred_name','Lin');saveStudentMemory(dir,'semester_end','2027-06-18');expect(readStudentMemory(dir)).toHaveLength(2);expect(readFileSync(memoryPaths(dir).markdown,'utf8')).toContain('2027-06-18');saveStudentMemory(dir,'preferred_name','Hanson');expect(readStudentMemory(dir).find(m=>m.key==='preferred_name')?.value).toBe('Hanson');forgetStudentMemory(dir,'preferred_name');expect(readStudentMemory(dir).map(m=>m.key)).toEqual(['semester_end']);expect(()=>saveStudentMemory(dir,'api_key','secret')).toThrow();});
  it('persists screenshot-only questions and preserves attachments on completion edits',()=>{const dir=setup(),store=new StudentStore(dir);const image={field:'question',mimeType:'image/png',data:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=','base64').toString('base64')};const mistake=store.saveMistake({subject:'physics',topic:'Waves',question:'',images:[image]});store.close();const reopened=new StudentStore(dir);expect(reopened.get<typeof mistake>('mistakes',mistake.id)?.images).toHaveLength(1);reopened.saveMistake({subject:'physics',topic:'Waves',question:mistake.question,resolved:true},mistake.id);expect(reopened.mistakeImageData(reopened.get<typeof mistake>('mistakes',mistake.id)!.images![0])).toBe(image.data);expect(()=>reopened.saveMistake({subject:'p',topic:'x',images:[{...image,mimeType:'text/html'}]})).toThrow();reopened.close();});

@@ -1,8 +1,10 @@
+import {dailyEncouragement} from '../apps/inno-agent/dist/shared/study-encouragement.js';
 import {WebContentsView} from 'electron';
 import pluginNetworkTransport from './plugin-network.cjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {createNetworkPreferences} from './network-preferences.js';
 import {createChatGPTIntegration} from './chatgpt.js';
+import {attachDocumentPdfRenderer} from './generated-document.js';
 import appearanceHelper from './appearance.cjs';
 import uiRecovery from './ui-recovery.cjs';
 import runtimeBootstrap from '../scripts/runtime-bootstrap.cjs';
@@ -21,6 +23,7 @@ import {setupMail} from './mail-integration.js';
 import {setupStudyBrowser} from './study-browser.js';
 import { randomBytes } from 'node:crypto';
 import {createCompanion} from './companion.js';
+import desktopWidgetHost from './desktop-widgets.cjs';
 import { app, BrowserWindow, Tray, Menu, shell, dialog, clipboard, nativeImage, ipcMain, screen, Notification, safeStorage, net, session, protocol } from "electron";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, unlinkSync } from "node:fs";
 import { spawn, execFile, execFileSync } from "node:child_process";
@@ -190,10 +193,33 @@ ipcMain.handle('scoreler-plugins',async(event,action,value)=>{validateUpdateSend
 let tray = null;
 let isQuitting = false;
 const companion=createCompanion({getAppearance:()=>appearanceStore.read(),home:innoHome,getMainWindow:()=>mainWindow,getPort:()=>serverPort,showMainWindow:()=>showMainWindow(),isQuitting:()=>isQuitting});
+const desktopWidgets=desktopWidgetHost.createDesktopWidgets({
+ BrowserWindow,Menu,screen,ipcMain,nativeImage,home:innoHome,getAppearance:()=>appearanceStore.read(),getMainWindow:()=>mainWindow,isQuitting:()=>isQuitting,
+ getMail:()=>mailIntegration?.state(),
+ getPlugin(id){
+  const entry=plugins.store.state()[id.slice(7)];
+  return entry?.enabled&&(entry.manifest.widget===true||entry.origin==='generated')?entry:null;
+ },
+ getEncouragement:dailyEncouragement,
+ attachPlugin:(id,win,locale,theme)=>plugins.embedWidget(id.slice(7),win,locale,theme),
+ validateMain(event){validateUpdateSender(event);if(event.senderFrame!==mainWindow.webContents.mainFrame)throw Error('Invalid widget settings caller');},
+ async getEvents(){
+  const response=await fetch(`http://127.0.0.1:${serverPort}/api/student/state`,{signal:AbortSignal.timeout(5000),headers:{'x-scoreler-desktop-token':desktopToken}});
+  if(!response.ok)throw Error('Could not load the schedule');
+  return (await response.json()).events;
+ },
+ openPage(page,prompt,plugin){
+  showMainWindow();
+  const contents=mainWindow?.webContents;
+  if(!contents||contents.isDestroyed())return;
+  const send=()=>contents.send('scoreler-widget-open',{page,prompt,plugin});
+  if(contents.isLoading())contents.once('did-finish-load',send);else send();
+ }
+});
 let mailIntegration=null,studyBrowser=null;
 ipcMain.on('scoreler-loading-appearance',event=>{event.returnValue=event.sender===loadingWindow?.webContents?appearanceStore.snapshot():{};});
 ipcMain.handle('scoreler-appearance-set',(event,value)=>{validateUpdateSender(event);let png;if(value?.icon!==undefined){if(typeof value.icon!=='string'||value.icon.length>400000||!/^data:image\/png;base64,[a-z0-9+/=]+$/i.test(value.icon))throw Error('Invalid app icon');const image=nativeImage.createFromDataURL(value.icon);if(image.isEmpty()||image.getSize().width!==256||image.getSize().height!==256)throw Error('Invalid app icon size');png=image.toPNG();}
- appearanceStore.save(value,png);plugins.refreshTheme();companion.refreshAppearance();if(png){scorelerIcon=appearanceStore.icon;mainWindow?.setIcon(scorelerIcon);tray?.setImage(nativeImage.createFromPath(appearanceStore.png).resize({width:20,height:20}));if(process.platform==='win32'&&mainWindow){const installed=join(process.env.LOCALAPPDATA||app.getPath('home'),'Programs','Scoreler','Scoreler.exe');mainWindow.setAppDetails({appId:scorelerAppId,appIconPath:scorelerIcon,appIconIndex:0,relaunchDisplayName:'Scoreler',relaunchCommand:!process.env.SCORELER_PREVIEW&&existsSync(installed)?'"'+installed+'"':'"'+process.execPath+'" "'+app.getAppPath()+'" --scoreler-profile="'+app.getPath('userData')+'"'});mainWindow.setIcon(scorelerIcon);try{repairAppShortcut();}catch{}}}return {saved:true};});
+ appearanceStore.save(value,png);plugins.refreshTheme();companion.refreshAppearance();desktopWidgets.refreshAppearance();if(png){scorelerIcon=appearanceStore.icon;mainWindow?.setIcon(scorelerIcon);tray?.setImage(nativeImage.createFromPath(appearanceStore.png).resize({width:20,height:20}));if(process.platform==='win32'&&mainWindow){const installed=join(process.env.LOCALAPPDATA||app.getPath('home'),'Programs','Scoreler','Scoreler.exe');mainWindow.setAppDetails({appId:scorelerAppId,appIconPath:scorelerIcon,appIconIndex:0,relaunchDisplayName:'Scoreler',relaunchCommand:!process.env.SCORELER_PREVIEW&&existsSync(installed)?'"'+installed+'"':'"'+process.execPath+'" "'+app.getAppPath()+'" --scoreler-profile="'+app.getPath('userData')+'"'});mainWindow.setIcon(scorelerIcon);try{repairAppShortcut();}catch{}}}return {saved:true};});
 
 // Native Windows toast support can register a Start-menu shortcut as a side
 // effect. Isolated smoke tests must not register their temporary executable.
@@ -260,9 +286,18 @@ ipcMain.handle("scoreler-save-practice-pdf", async (event,paper) => {
   }finally{printWindow.destroy();}
 });
 
+ipcMain.handle('scoreler-paste-chat-files',event=>{
+  validateUpdateSender(event);
+  if(event.senderFrame!==mainWindow.webContents.mainFrame||!mainWindow.isFocused())return false;
+  if(!clipboard.availableFormats().some(format=>/^(text\/uri-list|image\/)/i.test(format)))return false;
+  event.sender.paste();
+  return true;
+});
+
 ipcMain.handle("scoreler-select-study-folder", async (event) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || !event.sender.getURL().startsWith(`http://127.0.0.1:${serverPort}/`)) throw new Error("Unauthorized folder request");
-  const selected = await dialog.showOpenDialog(mainWindow, { title: "Choose study materials / 选择学习资料", properties: ["openDirectory"] });
+  if(event.senderFrame!==mainWindow.webContents.mainFrame)throw Error('Invalid folder picker caller');
+  const selected = await dialog.showOpenDialog(mainWindow, {title:"Choose study materials / 选择学习资料",properties:["openDirectory"]});
   if (selected.canceled || !selected.filePaths[0]) return null;
   const response = await fetch(`http://127.0.0.1:${serverPort}/api/student/folders/authorize`, { method: "POST", headers: { "Content-Type": "application/json", "x-scoreler-desktop-token": desktopToken }, body: JSON.stringify({ path: selected.filePaths[0] }) });
   if (!response.ok) throw new Error("Unable to authorize study folder");
@@ -606,7 +641,7 @@ function openMainWindow() {
   // 关闭按钮的行为由跨平台设置决定：询问、隐藏窗口或退出应用。
   mainWindow.on("close", (event) => {
     if (isQuitting) return;
-    if(companion.enabled()){event.preventDefault();mainWindow.hide();return;}
+    if(companion.enabled()||desktopWidgets.hasWindows()){event.preventDefault();mainWindow.hide();return;}
 
     const behavior = getConfiguredCloseBehavior();
     if (behavior === "hide") {
@@ -690,12 +725,13 @@ async function startServer(onReady) {
   serverProcess = spawn(process.execPath, [serverScript, "--server", "--port", String(serverPort), '--home', innoHome, '--data-dir', join(innoHome,'data'), '--config-dir', configDir, '--config', configPath, '--skills-dir', join(innoHome,'skills'), '--workspace-dir', join(innoHome,'generated')], {
     // INNO_DESKTOP marks the desktop (Electron) runtime: gates desktop-only
     // capabilities like computer-use (see plugins.computerUse in config.ts).
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INNO_DESKTOP: "1", SCORELER_DESKTOP_TOKEN: desktopToken, SCORELER_INSTANCE_ID: serverInstance, SCORELER_FREE_MODELS:'0', INIT_CWD:innoHome,SCORELER_MAIL_PORT:String(mailIntegration?.port??0),SCORELER_MAIL_TOKEN:desktopToken },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INNO_DESKTOP: "1", SCORELER_DESKTOP_TOKEN: desktopToken, SCORELER_DOWNLOADS_DIR:app.getPath('downloads'), SCORELER_INSTANCE_ID: serverInstance, SCORELER_FREE_MODELS:'0', INIT_CWD:innoHome,SCORELER_MAIL_PORT:String(mailIntegration?.port??0),SCORELER_MAIL_TOKEN:desktopToken },
     cwd:innoHome,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
 
   chatgpt.attach(serverProcess);
+  attachDocumentPdfRenderer(serverProcess);
   serverProcess.stdout.on("data", (d) => {
     appendServerOutput(d);
     console.log("[server]", d.toString());
@@ -768,6 +804,8 @@ app.whenReady().then(async () => {
       },
       { type: "separator" },
       { label: "桌面伙伴 · Show / hide companion", click: () => companion.toggle() },
+      { label: "即将到来的任务 · Upcoming tasks", click: () => desktopWidgets.toggle('upcoming') },
+      { label: "提醒 · Reminders", click: () => desktopWidgets.toggle('reminders') },
       { label: "退出", click: () => app.quit() },
     ])
   );
@@ -778,7 +816,7 @@ app.whenReady().then(async () => {
   mailIntegration=await setupMail({home:innoHome,token:desktopToken,icon:scorelerIcon,getMainWindow:()=>mainWindow,getPort:()=>serverPort,companion,showMainWindow,notificationAPI:timerNotificationAPI});
   openLoadingWindow();
   void startConfiguredOllama();
-  startServer(() => {void openMainWindow();companion.start();void startTerminalBridge().catch(()=>{});});
+  startServer(() => {void openMainWindow();companion.start();desktopWidgets.start();void startTerminalBridge().catch(()=>{});});
 });
 
 app.on("window-all-closed", () => {
@@ -797,5 +835,6 @@ app.on("before-quit", () => {
   studyBrowser?.dispose();
   countdownNotifications.dispose();
   companion.dispose();
+  desktopWidgets.dispose();
   serverProcess?.kill();
 });

@@ -17,8 +17,8 @@ export function glassVariables(surface:string,text:string,transparency:number){
  // Transparency changes only the tint alpha. Blur and tone stay fixed.
  return {'--glass-tint':tint,'--glass-opacity':(100-level)+'%','--glass-blur':'26px','--glass-contrast':'1','--glass-brightness':'1'};
 }
-export function themeVariables(t:CustomTheme){
- const dark=bright(t.background)<.22,ink=dark?'#f5f5f5':'#202020';
+export function themeVariables(t:CustomTheme,mode?:'light'|'dark'){
+ const dark=mode?mode==='dark':bright(t.background)<.22,ink=dark?'#f5f5f5':'#202020';
  // An arbitrary photo cannot be sampled reliably everywhere. Anchor the glass
  // tint near black/white, then let a controlled amount of the photo through.
  const surface=mix(t.background,dark?'#101820':'#ffffff',dark?.9:.96);

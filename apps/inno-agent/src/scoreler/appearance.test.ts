@@ -2,6 +2,14 @@ import {it,expect} from 'vitest';
 import {appearanceState,themeVariables,glassVariables} from './appearance.js';
 it('preserves saved picture/color themes and rejects unsafe or oversized pictures',()=>{const t={id:'example',name:'My theme',background:'#123456',accent:'#ffcc00',image:'data:image/png;base64,AAAA'};expect(appearanceState({selected:t.id,themes:[t]}).themes[0]).toEqual(t);expect(()=>appearanceState({selected:t.id,themes:[{...t,image:'https://example.com/private.jpg'}]})).toThrow();expect(()=>appearanceState({selected:t.id,themes:[{...t,image:'data:image/svg+xml;base64,AAAA'}]})).toThrow();expect(()=>appearanceState({selected:'missing',themes:[t]})).toThrow();expect(()=>appearanceState({selected:null,themes:[t,t]})).toThrow();});
 it('keeps the selected RGB colors and provides readable button and text colors',()=>{const v=themeVariables({id:'t',name:'t',background:'#111111',accent:'#ffff00'});expect(v['--bg']).toBe('#111111');expect(v['--accent']).toBe('#ffff00');expect(v['--on-accent']).toBe('#000000');expect(v['--text']).toBe('#f5f5f5');});
+it('changes the control colors for both display modes while preserving the custom colors',()=>{
+ const theme={id:'photo',name:'Study',background:'#eff6f7',accent:'#006ea0'};
+ const light=themeVariables(theme,'light'),dark=themeVariables(theme,'dark');
+ expect([light['--bg'],dark['--bg']]).toEqual([theme.background,theme.background]);
+ expect([light['--accent'],dark['--accent']]).toEqual([theme.accent,theme.accent]);
+ expect(light['--control']).not.toEqual(dark['--control']);
+ expect([light['--text'],dark['--text']]).toEqual(['#202020','#f5f5f5']);
+});
 it('migrates and validates the saved glass setting',()=>{expect(appearanceState({selected:null,themes:[]}).glassTransparency).toBe(14);expect(appearanceState({selected:null,themes:[],glassTransparency:90}).glassTransparency).toBe(90);for(const glassTransparency of [-1,91,NaN,'25'])expect(()=>appearanceState({selected:null,themes:[],glassTransparency})).toThrow();});
 it('reveals progressively more background without increasing blur or changing tone',()=>{
  for(const [surface,text]of [['#ffffff','#202020'],['#151e26','#dbe8f0']]){

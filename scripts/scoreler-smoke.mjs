@@ -22,6 +22,12 @@ const model=createServer(async(req,res)=>{
  if(learningRequest&&scenario.includes('SCENARIO_MEMORY')){
   if(toolDone.length<2){tool='student_memory_save';args=toolDone.length?{key:'semester_end',value:'2027-06-18'}:{key:'preferred_name',value:'Lin'};}else reply='Remembered your name and semester end date.';
  }else if(scenario.includes('SCENARIO_RECALL')){assert(JSON.stringify(b.messages.filter(m=>m.role==='system')).includes('2027-06-18'));assert(JSON.stringify(b.messages.filter(m=>m.role==='system')).includes('Lin'));reply='Lin, your semester ends on 2027-06-18.';
+ }else if(learningRequest&&scenario.includes('SCENARIO_DOCUMENT')){
+  assert(b.tools.some(t=>t.function.name==='student_document_generate'));
+  if(!toolDone.length){tool='student_workspace_list';}
+  else if(toolDone.length===1){assert(JSON.stringify(toolDone).includes(workspaceFixtureId));assert(!JSON.stringify(toolDone).includes('scoreler-generated-documents'));tool='student_workspace_list';args={folderId:workspaceFixtureId};}
+  else if(toolDone.length===2){assert(JSON.stringify(toolDone).includes('Chemistry'));tool='student_document_generate';args={format:'docx',title:'化学 revision handout',folderId:workspaceFixtureId,directory:'Chemistry',blocks:[{kind:'heading',text:'平衡 / Equilibrium'},{kind:'paragraph',text:'Forward & reverse reaction rates are equal.'},{kind:'bullet',text:'The reactions do not stop.'}]};}
+  else{assert.match(JSON.stringify(toolDone),/Chemistry\/化学 revision handout\.docx/);reply='Saved the Word handout in Chemistry.';}
  }else if(learningRequest&&scenario.includes('SCENARIO_WORKSPACE')){
   if(!toolDone.length){tool='student_workspace_list';args={};}
   else if(toolDone.length===1){assert(JSON.stringify(toolDone).includes(workspaceFixtureId));tool='student_workspace_list';args={folderId:workspaceFixtureId,path:'Chemistry'};}
@@ -155,16 +161,34 @@ try{
  // from a developer profile or of files omitted from the public source.
  const imageCanvas=createCanvas(100,100);imageCanvas.getContext('2d').fillRect(0,0,100,100);
  const pixel=imageCanvas.toBuffer('image/png').toString('base64');
- await api('/api/chat','POST',{sessionId:imageSession.id,prompt:'Describe this screenshot.',images:[{data:pixel,mimeType:'image/png'}]});
+ const imageContext=imageCanvas.getContext('2d');
+ const photoBatch=Array.from({length:12},(_,index)=>{
+  imageContext.fillStyle=`rgb(${index*20},80,140)`;imageContext.fillRect(0,0,100,100);
+  return {data:imageCanvas.toBuffer('image/png').toString('base64'),mimeType:'image/png'};
+ });
+ const imageStream=await fetch(base+'/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:imageSession.id,clientRequestId:crypto.randomUUID(),prompt:'Describe these screenshots.',images:photoBatch}),signal:AbortSignal.timeout(90000)});
+ assert(imageStream.ok);assert.match(await imageStream.text(),/"type":"done"/);
+ await api('/api/chat','POST',{sessionId:imageSession.id,prompt:'Here is the next screenshot in the same conversation.',images:[{data:pixel,mimeType:'image/png'}]});
  writeFileSync(join(home,'image-requests.json'),JSON.stringify(requests.slice(beforeImage),null,2));
- assert(requests.slice(beforeImage).some(r=>r.messages.some(m=>Array.isArray(m.content)&&m.content.some(c=>c.type==='image_url'))),'Image must reach the vision model');
- const imageHistory=await api(`/api/sessions/${imageSession.id}`);assert(imageHistory.messages.some(m=>m.images?.length),'Screenshot must survive history reload');
+ const photoUrls=photoBatch.map(image=>`data:${image.mimeType};base64,${image.data}`);
+ const firstVisionRequest=requests[beforeImage].messages.findLast(message=>message.role==='user');
+ assert.deepEqual(firstVisionRequest.content.filter(block=>block.type==='image_url').map(block=>block.image_url.url),photoUrls,'The full batch must reach the vision model in order');
+ const imageHistory=await api(`/api/sessions/${imageSession.id}`);
+ assert.deepEqual(imageHistory.messages.filter(message=>message.images?.length).map(message=>message.images.map(image=>image.previewUrl)),[photoUrls,[`data:image/png;base64,${pixel}`]],'Both batches must survive history reload in order');
  const multiSession=await api('/api/sessions','POST',{});const eventCount=(await api('/api/student/state')).events.length;
  await api('/api/chat','POST',{sessionId:multiSession.id,prompt:'SCENARIO_MULTI: add these two explicitly requested events in one turn.'});
  assert.equal((await api('/api/student/state')).events.length,eventCount+2,'Multiple calendar edits in one turn must succeed');
  const subjectsRoot=join(home,'Subjects');mkdirSync(join(subjectsRoot,'Chemistry'),{recursive:true});mkdirSync(join(subjectsRoot,'Physics'));writeFileSync(join(subjectsRoot,'Chemistry','equilibrium.md'),'Chemical equilibrium is dynamic equilibrium. 化学平衡是动态平衡。');
  const authorized=await fetch(base+'/api/student/folders/authorize',{method:'POST',headers:{'Content-Type':'application/json','x-scoreler-desktop-token':'scoreler-test-only'},body:JSON.stringify({path:subjectsRoot})});assert(authorized.ok);workspaceFixtureId=(await authorized.json()).id;
  const browseSession=await api('/api/sessions','POST',{});const browse=await api('/api/chat','POST',{sessionId:browseSession.id,prompt:'SCENARIO_WORKSPACE: Find my chemistry equilibrium notes and explain what they say.'});assert.match(browse.response,/Chemistry\/equilibrium.md/);
+ const documentSession=await api('/api/sessions','POST',{});
+ const documentChat=await api('/api/chat','POST',{sessionId:documentSession.id,prompt:'SCENARIO_DOCUMENT: Create a Word handout about chemical equilibrium.'});assert.match(documentChat.response,/Saved the Word handout/);
+ const docName='化学 revision handout.docx';
+ const docPath=join(subjectsRoot,'Chemistry',docName);
+ const generatedWord=await JSZip.loadAsync(readFileSync(docPath));const wordBody=await generatedWord.file('word/document.xml').async('string');
+ assert.match(wordBody,/平衡 \/ Equilibrium/);assert.match(wordBody,/Forward &amp; reverse/);assert.match(wordBody,/<w:numPr>/);
+ const generatedDoc=await fetch(base+'/api/student/workspace/content?'+new URLSearchParams({folderId:workspaceFixtureId,path:'Chemistry/'+docName}));
+ assert(generatedDoc.ok);assert.deepEqual(Buffer.from(await generatedDoc.arrayBuffer()),readFileSync(docPath));
  await api('/api/student/workspace/upload','POST',{folderId:workspaceFixtureId,path:'Physics',name:'waves.txt',data:Buffer.from('Waves superpose.').toString('base64')});assert.equal(readFileSync(join(subjectsRoot,'Physics','waves.txt'),'utf8'),'Waves superpose.');
  const imageMistake=await api('/api/student/mistakes','POST',{subject:'physics',topic:'Screenshot question',question:'',images:[{field:'question',mimeType:'image/png',data:pixel}]});assert.equal((await api('/api/student/state')).mistakes.find(m=>m.id===imageMistake.id).images.length,1);const savedScreenshot=(await api('/api/student/state')).mistakes.find(m=>m.id===imageMistake.id).images[0];assert(!savedScreenshot.data);const screenshotResponse=await fetch(base+savedScreenshot.url);assert(screenshotResponse.ok);assert.equal(Buffer.from(await screenshotResponse.arrayBuffer()).toString('base64'),pixel);
  const unlimited=await api('/api/student/preferences','PUT',{dailyMinutes:15,responseLanguage:'auto',reminders:true});assert(!('dailyMinutes' in unlimited));const beforeLong=(await api('/api/student/state')).events.length;const longSession=await api('/api/sessions','POST',{});await api('/api/chat','POST',{sessionId:longSession.id,prompt:'SCENARIO_LONG_STUDY: Schedule the explicitly requested 12-hour study event.'});assert.equal((await api('/api/student/state')).events.length,beforeLong+1,'No daily study-time cap may block the requested duration');

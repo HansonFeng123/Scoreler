@@ -12,7 +12,7 @@ function harness(t,{available=true,allow=true,sharing=true,checkboxChecked=false
  const fake={getSession:async()=>({status:'connected',sharing,profileId,identity:{name:'Synthetic user'}}),signIn:async()=>{signed++;},cancelSignIn(){},disconnect:async()=>{},listModels:async()=>[{slug:'synthetic',displayName:'Synthetic',reasoningLevels:['low','high']}],streamResponse:async options=>{calls++;assert.equal(options.model,'synthetic');assert.deepEqual(options.study.reasoning,{effort:'high'});options.onDelta('Synthetic answer');options.onOutput([]);return {text:'Synthetic answer'};}};
  const api=createChatGPTIntegration({app:{isReady:()=>true,getPath:()=>home},safeStorage:{isEncryptionAvailable:()=>available,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString(),getSelectedStorageBackend:()=>''},shell:{openExternal:async()=>{}},dialog:{showMessageBox:async(...args)=>{dialogs.push(args.at(-1));confirmations++;return {response:allow?1:0,checkboxChecked};}},getWindow:()=>undefined,clientFactory:value=>{config=value;return fake;}});
  const child=new EventEmitter();child.connected=true;child.send=value=>{child.emit('reply',value);};api.attach(child);
- const request=(userTurnId)=>new Promise(resolve=>{const replies=[];const receive=value=>{replies.push(value);if(value.done||value.error){child.off('reply',receive);resolve(replies);}};child.on('reply',receive);child.emit('message',{type:'scoreler-chatgpt-request',id:'test',payload:{model:'synthetic',userTurnId,input:[{role:'user',content:'Synthetic material'}]}});});
+ const request=(userTurnId,overrides)=>new Promise(resolve=>{const replies=[];const receive=value=>{replies.push(value);if(value.done||value.error){child.off('reply',receive);resolve(replies);}};child.on('reply',receive);child.emit('message',{type:'scoreler-chatgpt-request',id:'test',payload:{model:'synthetic',userTurnId,input:[{role:'user',content:'Synthetic material'}],...overrides}});});
  return {api,request,home,dialogs,get config(){return config;},get counts(){return {calls,signed,confirmations};}};
 }
 test('requires explicit sign-in consent and OS encryption, with Scoreler registration identity',async t=>{
@@ -22,6 +22,15 @@ test('requires explicit sign-in consent and OS encryption, with Scoreler registr
 });
 test('native refusal or missing plan permission prevents inference',async t=>{
  for(const options of [{allow:false},{sharing:false}]){const h=harness(t,options);await h.api.action('models');await h.api.action('select',{model:'synthetic',effort:'high'});const replies=await h.request();assert.ok(replies.at(-1).error);assert.equal(h.counts.calls,0);}
+});
+test('reports request size separately from model selection without starting inference',async t=>{
+ const h=harness(t);await h.api.action('models');await h.api.action('select',{model:'synthetic',effort:'high'});
+ const mismatch=(await h.request(undefined,{model:'other'})).at(-1);
+ assert.match(mismatch.error,/saved ChatGPT model differ/);
+ const oversized=(await h.request(undefined,{input:[{role:'user',content:'多'.repeat(9*1024*1024)}]})).at(-1);
+ assert.equal(oversized.code,'request_too_large');
+ assert.match(oversized.error,/HTTP 413/);
+ assert.equal(h.counts.calls,0);
 });
 test('private child transport sends responses but never account credentials, and selection survives restart storage',async t=>{
  const h=harness(t);await h.api.action('models');await assert.rejects(h.api.action('select',{model:'synthetic',effort:'unsupported'}),/reasoning/);await h.api.action('select',{model:'synthetic',effort:'high'});

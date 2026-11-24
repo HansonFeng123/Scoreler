@@ -9,20 +9,21 @@ import {permanentNoteLibrary,noteSubject,deleteLibraryNote} from './note-library
 import { readStudentMemory, saveStudentMemory, forgetStudentMemory } from './memory.js';
 import {videoRecords,videoFile,cancelVideo,deleteVideo} from './videos.js';
 import {createReadStream} from 'node:fs';
-import { renameDrawing, saveDrawing, loadDrawing, listWorkspace, uploadWorkspaceFile, createWorkspaceDirectory, resolveStudyItem, canOpenStudyFile } from './workspace.js';
+import { renameDrawing, saveDrawing, loadDrawing, listWorkspace, uploadWorkspaceFile, createWorkspaceDirectory, resolveStudyItem, canOpenStudyFile, hasLegacyGeneratedDocuments } from './workspace.js';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, basename, join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { importStudyDocument, waitForIndexing, authorizeStudyFolder, scanStudyFolders } from './library.js';
 import { studentStore, StudentError, type StudyEvent, type Mistake, type PracticeTest } from './store.js';
 import { json, readBody } from '../server/http-helpers.js';
+import {STUDY_UPLOAD_BODY_LIMIT} from '../shared/study-file-limits.js';
 
 export async function handleStudentRoutes(req: IncomingMessage, res: ServerResponse, method: string, url: string, dataDir: string, getConfig?:()=>InnoConfig) {
   if (!url.startsWith('/api/student/')) return false;
   const store = studentStore(dataDir);
   const pathname = url.split('?')[0];
-  const body = async ():Promise<Record<string,unknown>> => {
-    const value=await readBody(req,{maxBytes:30*1024*1024});
+  const body = async (maxBytes=30*1024*1024):Promise<Record<string,unknown>> => {
+    const value=await readBody(req,{maxBytes});
     if(!value||typeof value!=='object'||Array.isArray(value))throw new StudentError('Expected a JSON object');
     return value as Record<string,unknown>;
   };
@@ -36,7 +37,7 @@ export async function handleStudentRoutes(req: IncomingMessage, res: ServerRespo
     }else if(/^\/api\/student\/dictations\/[a-f0-9-]+\/history$/.test(pathname)&&method==='GET'){json(res,200,dictationHistory(dataDir,pathname.split('/')[4]));
     }else if(/^\/api\/student\/dictations\/[a-f0-9-]+$/.test(pathname)&&method==='DELETE'){json(res,200,deleteDictation(dataDir,pathname.split('/')[4]));
     }else if(/^\/api\/student\/dictations\/[a-f0-9-]+$/.test(pathname)&&method==='PUT'){const id=pathname.split('/')[4],sheet=store.get<DictationSheet>('dictations',id),b=await body();if(!sheet||typeof b.subject!=='string'||b.subject.length>80)throw new StudentError('Invalid subject');store.put('dictations',{...sheet,subject:b.subject.trim()});json(res,200,store.get('dictations',id));
-    }else if(pathname==='/api/student/chat-attachment'&&method==='POST'){const b=await body();if(typeof b.name!=='string'||typeof b.data!=='string')throw new StudentError('Missing document');const doc=await importStudyDocument(dataDir,{name:b.name,data:Buffer.from(b.data,'base64'),source:'Chat uploads/'+randomUUID()+'/'+b.name});await waitForIndexing(dataDir);const indexed=store.get<{id:string;name:string;status:string;error?:string}>('documents',doc.id);if(indexed?.status!=='ready')throw new StudentError(indexed?.error||'Unable to read this file');json(res,201,{id:indexed.id,name:indexed.name});
+    }else if(pathname==='/api/student/chat-attachment'&&method==='POST'){const b=await body(STUDY_UPLOAD_BODY_LIMIT);if(typeof b.name!=='string'||typeof b.data!=='string')throw new StudentError('Missing document');const doc=await importStudyDocument(dataDir,{name:b.name,data:Buffer.from(b.data,'base64'),source:'Chat uploads/'+randomUUID()+'/'+b.name});await waitForIndexing(dataDir);const indexed=store.get<{id:string;name:string;status:string;error?:string}>('documents',doc.id);if(indexed?.status!=='ready')throw new StudentError(indexed?.error||'Unable to read this file');json(res,201,{id:indexed.id,name:indexed.name});
     }else if(pathname==='/api/student/dictations'&&method==='POST'){if(!getConfig)throw new StudentError('Model configuration unavailable');json(res,201,await generateDictation(dataDir,await body(),prompt=>dictationCompletion(getConfig(),prompt)));
     }else if(/^\/api\/student\/dictations\/[a-f0-9-]+\/submit$/.test(pathname)&&method==='POST'){if(!getConfig)throw new StudentError('Model configuration unavailable');const b=await body();json(res,200,await gradeDictation(dataDir,pathname.split('/')[4],b.answers,prompt=>dictationCompletion(getConfig(),prompt),b.gradingInstructions));
     }else if(pathname==='/api/student/subject-folders'&&method==='GET'){json(res,200,subjectFolders(dataDir,new URL(url,'http://localhost').searchParams.get('kind')));
@@ -69,9 +70,12 @@ export async function handleStudentRoutes(req: IncomingMessage, res: ServerRespo
     } else if (method === 'DELETE' && pathname === '/api/student/memory') {
       const b=await body();json(res,200,forgetStudentMemory(dataDir,String(b.key??'')));
     } else if (method === 'GET' && pathname === '/api/student/workspace') {
-      const params=new URL(url,'http://localhost').searchParams;json(res,200,await listWorkspace(dataDir,params.get('folderId')??undefined,params.get('path')??''));
+      const params=new URL(url,'http://localhost').searchParams;
+      const folderId=params.get('folderId')??undefined;
+      const listing=await listWorkspace(dataDir,folderId,params.get('path')??'');
+      json(res,200,folderId?listing:{...listing,hasLegacyGeneratedDocuments:await hasLegacyGeneratedDocuments(dataDir)});
     } else if (method === 'POST' && pathname === '/api/student/workspace/upload') {
-      const b=await body();json(res,201,await uploadWorkspaceFile(dataDir,String(b.folderId??''),String(b.path??''),String(b.name??''),Buffer.from(String(b.data??''),'base64')));
+      const b=await body(STUDY_UPLOAD_BODY_LIMIT);json(res,201,await uploadWorkspaceFile(dataDir,String(b.folderId??''),String(b.path??''),String(b.name??''),Buffer.from(String(b.data??''),'base64')));
     } else if (method === 'POST' && pathname === '/api/student/workspace/directory') {
       const b=await body();json(res,201,await createWorkspaceDirectory(dataDir,String(b.folderId??''),String(b.path??''),String(b.name??'')));
     } else if (method === 'POST' && pathname === '/api/student/workspace/resolve') {
@@ -106,7 +110,7 @@ export async function handleStudentRoutes(req: IncomingMessage, res: ServerRespo
     } else if (method === 'GET' && pathname === '/api/student/search') {
       json(res, 200, store.search(new URL(url, 'http://localhost').searchParams.get('q') ?? ''));
     } else if (method === 'POST' && pathname === '/api/student/documents') {
-      const b = await body();
+      const b = await body(STUDY_UPLOAD_BODY_LIMIT);
       if (typeof b.name !== 'string' || typeof b.data !== 'string') throw new StudentError('Missing document');
       json(res,202,await importStudyDocument(dataDir,{name:b.name,data:Buffer.from(b.data,'base64'),source:typeof b.relativePath==='string'?b.relativePath:b.name}));
     } else if (method === 'POST' && pathname === '/api/student/folders/authorize') {

@@ -66,6 +66,7 @@ The [offline Chinese–English translator](https://github.com/HansonFeng123/scor
 - **Planning:** calendar events, classes, homework and exam deadlines; task completion; upcoming reminders; elapsed classes hidden from the daily view.
 - **AI study assistant:** conversations, image attachments, tool calls, connected-material search, explanations, and user-requested changes to supported study records. Model capabilities depend on the configured provider.
 - **Study workspace:** connect local folders, import documents, browse materials and search indexed content. Connected originals remain in their original folders.
+- **Create documents from chat:** Ask Scoreler for a Word document or, in the desktop app, a PDF. Scoreler chooses a relevant existing folder in your connected study workspace or uses the folder you specify. Open the finished file from chat.
 - **Notes:** subject folders, drawing and text editing, saved note files, export, and editable “Send to AI” drafts.
 - **Teaching videos:** AI-authored lesson scripts rendered locally with Remotion; a subject library, playback, export and lesson discussion. Windows narration uses installed system voices.
 - **Practice tests:** subject folders, generated practice papers, attempts, marking guidance, exports and AI discussion. Generated tests are study practice, not official examination papers.
@@ -254,6 +255,12 @@ Install the CLI in Settings, open a new terminal, and run `scoreler`. Chat on th
 The installed updater downloads public GitHub source without sign-in. Private repositories use Git Credential Manager for authentication locally; credentials are not saved in the source snapshot or passed as command-line arguments. Enable Automatically prepare updates in Settings to check at startup and every six hours, build new source in the background, and activate it at the next restart. Automatic preparation is off initially. Each update builds in its own version directory. Before activation on restart, Scoreler automatically backs up the existing local profile, then switches the ready marker. If the backup fails, it keeps the previous version. The ready marker changes only after a successful build, so a failed build leaves the previous ready version selected. The installed launcher opens that ready version on subsequent launches. Your study database and configuration remain outside those source directories. Node.js, npm and Git must already be installed; private-repository users need their own authorized GitHub access.
 
 ## Update log
+
+### 1.4.6
+
+- Customize Home with resizable widgets, including upcoming events and recent email. Drag a widget to the Windows desktop, set its placement and appearance, or tuck it into a slim edge tab.
+- Paste files from Explorer into chat. Attach up to 32 documents, or ask Scoreler to read or save files in Downloads or a location you name for the current turn.
+- Read scanned PDFs with local OCR and verify uncertain text against the original page with a vision-capable model. Generate Word or PDF study documents and save interactive study tools to the Toolbox.
 
 ### 1.4.5
 

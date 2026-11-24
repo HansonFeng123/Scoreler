@@ -1,3 +1,4 @@
+import {withChatFiles} from '../../scoreler/chat-files.js';
 import {withChatGPTUserTurn} from '../../scoreler/chatgpt-activity.js';
 import type { IncomingMessage as HttpReq, ServerResponse } from "node:http";
 import { existsSync, mkdirSync, statSync, watch, writeFileSync } from "node:fs";
@@ -510,7 +511,7 @@ export async function handleChatRoutes(
 	// --- Chat API ---
 	if (method === "POST" && url === "/api/chat") {
 		const body = (await readBody(req)) as Record<string, unknown>;
-		const prompt = body.prompt as string | undefined;
+		const prompt = typeof body.prompt === "string" ? body.prompt : undefined;
 		if (!prompt) {
 			json(res, 400, { error: "Missing prompt" });
 			return true;
@@ -564,12 +565,12 @@ export async function handleChatRoutes(
 			if (requestedSessionId) {
 				const sessionPath = sessionFileFromId(join(dataDir, "sessions"), requestedSessionId);
 				if (sessionPath && existsSync(sessionPath)) {
-					output = await runPromptInSession(sessionPath, prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined);
+					output = await withChatFiles(prompt,()=>runPromptInSession(sessionPath, prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined));
 				} else {
-					output = await runPromptSerialized(prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined);
+					output = await withChatFiles(prompt,()=>runPromptSerialized(prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined));
 				}
 			} else {
-				output = await runPromptSerialized(prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined);
+				output = await withChatFiles(prompt,()=>runPromptSerialized(prompt, images.length ? images : undefined, imageFallbackPrompt, attachmentContext || undefined));
 			}
 		} catch (err) {
 			logger.error({ err, sessionId: requestedSessionId }, "Non-streaming chat LLM call failed");
@@ -726,7 +727,7 @@ export async function handleChatRoutes(
 	// --- Chat Streaming (SSE) ---
 	if (method === "POST" && url === "/api/chat/stream") {
 		const body = (await readBody(req)) as Record<string, unknown>;
-		const prompt = body.prompt as string | undefined;
+		const prompt = typeof body.prompt === 'string' ? body.prompt : undefined;
 		const requestedSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
 		const clientRequestId = typeof body.clientRequestId === "string" ? body.clientRequestId : "";
 		if (!prompt || !requestedSessionId || !clientRequestId) {
@@ -945,7 +946,7 @@ export async function handleChatRoutes(
 
 		promptStartTime = Date.now();
 		try {
-			await withChatGPTUserTurn(clientRequestId,()=>runPromptStreamingInSession(targetSessionPath, prompt, onEvent, imageArgs, {
+			await withChatFiles(prompt,()=>withChatGPTUserTurn(clientRequestId,()=>runPromptStreamingInSession(targetSessionPath, prompt, onEvent, imageArgs, {
 				token: state.turnId,
 				shouldStart: () => !state.cancelRequested,
 				isCancellationRequested: () => state.cancelRequested,
@@ -1068,7 +1069,7 @@ export async function handleChatRoutes(
 						}
 					}
 				},
-			}, streamWorkspaceRoot, imageFallbackPrompt, attachmentContext || undefined));
+			}, streamWorkspaceRoot, imageFallbackPrompt, attachmentContext || undefined)));
 		} catch (err) {
 			logger.error({ err, sessionId: state.sessionId, turnId: state.turnId }, "SSE chat turn failed");
 		} finally {
