@@ -1,14 +1,14 @@
 import { BrowserWindow } from 'electron';
-import { documentLayout, escapeDocumentText } from '../apps/inno-agent/dist/shared/generated-document.js';
+import { documentLayout, escapeDocumentText, DOCUMENT_COLORS } from '../apps/inno-agent/dist/shared/generated-document.js';
 
 function renderHtml(layout) {
  const content=[];
  let inList=false;
- for(const {kind,text} of layout.blocks){
+ for(const {kind,text,color} of layout.blocks){
   if(kind==='bullet'&&!inList){content.push('<ul>');inList=true;}
   if(kind!=='bullet'&&inList){content.push('</ul>');inList=false;}
   const tag=kind==='heading'?'h2':kind==='bullet'?'li':'p';
-  content.push('<'+tag+'>'+escapeDocumentText(text)+'</'+tag+'>');
+  content.push('<'+tag+(color?' style="color:#'+DOCUMENT_COLORS[color]+'"':'')+'>'+escapeDocumentText(text)+'</'+tag+'>');
  }
  if(inList)content.push('</ul>');
  const title=escapeDocumentText(layout.title);

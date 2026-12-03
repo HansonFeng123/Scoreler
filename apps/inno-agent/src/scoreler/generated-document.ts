@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
-import { documentLayout, escapeDocumentText, type DocumentLayout } from '../shared/generated-document.js';
+import { documentLayout, escapeDocumentText, DOCUMENT_COLORS, type DocumentColor, type DocumentLayout } from '../shared/generated-document.js';
 import {chatFileGrant} from './chat-files.js';
 import { scopedWorkspacePath, uploadWorkspaceFile, validateWorkspaceName, workspaceRoots } from './workspace.js';
 import { stat } from 'node:fs/promises';
@@ -27,8 +27,8 @@ async function makeWord(layout: DocumentLayout) {
     `<w:style w:type="paragraph" w:styleId="${id}"${id==='Normal'?' w:default="1"':''}><w:name w:val="${name}"/>${id==='Normal'?'':'<w:basedOn w:val="Normal"/><w:next w:val="Normal"/>'}<w:pPr>${heading?'<w:keepNext/>':''}<w:spacing w:before="${before}" w:after="${after}"/>${id==='Heading1'?'<w:outlineLvl w:val="0"/>':''}</w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Microsoft YaHei"/>${heading?'<w:b/>':''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
   zip.file('word/styles.xml', xml + `<w:styles xmlns:w="${word}">${style('Normal','Normal',22,0,140,false)}${style('Title','Title',48,0,300,true)}${style('Heading1','heading 1',30,260,110,true)}</w:styles>`);
   zip.file('word/numbering.xml', xml + `<w:numbering xmlns:w="${word}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="420" w:hanging="250"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
-  const paragraph = (text: string, properties = '') => `<w:p>${properties?'<w:pPr>'+properties+'</w:pPr>':''}<w:r>${text.split('\n').map(line => `<w:t xml:space="preserve">${escapeDocumentText(line)}</w:t>`).join('<w:br/>')}</w:r></w:p>`;
-  const body = layout.blocks.map(({kind,text}) => paragraph(text,kind==='heading'?'<w:pStyle w:val="Heading1"/>':kind==='bullet'?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>':'')).join('');
+  const paragraph = (text: string, properties = '', color?:DocumentColor) => `<w:p>${properties?'<w:pPr>'+properties+'</w:pPr>':''}<w:r>${color?'<w:rPr><w:color w:val="'+DOCUMENT_COLORS[color]+'"/></w:rPr>':''}${text.split('\n').map(line => `<w:t xml:space="preserve">${escapeDocumentText(line)}</w:t>`).join('<w:br/>')}</w:r></w:p>`;
+  const body = layout.blocks.map(({kind,text,color}) => paragraph(text,kind==='heading'?'<w:pStyle w:val="Heading1"/>':kind==='bullet'?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>':'',color)).join('');
   zip.file('word/document.xml', xml + `<w:document xmlns:w="${word}"><w:body>${paragraph(layout.title,'<w:pStyle w:val="Title"/>')}${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`);
   return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }

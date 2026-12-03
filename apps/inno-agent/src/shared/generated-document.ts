@@ -5,9 +5,12 @@ export const MAX_DOCUMENT_BLOCKS = 300;
 export const MAX_DOCUMENT_BLOCK_LENGTH = 12_000;
 export const MAX_DOCUMENT_TITLE = 160;
 
+export const DOCUMENT_COLORS = {black:'202124',blue:'175595',red:'A92432',green:'236549',purple:'63418A'} as const;
+export type DocumentColor = keyof typeof DOCUMENT_COLORS;
+
 export interface DocumentLayout {
   title: string;
-  blocks: { kind: 'heading' | 'paragraph' | 'bullet'; text: string }[];
+  blocks: { kind: 'heading' | 'paragraph' | 'bullet'; text: string; color?: DocumentColor }[];
 }
 
 export function documentLayout(value: unknown): DocumentLayout {
@@ -28,7 +31,9 @@ export function documentLayout(value: unknown): DocumentLayout {
     const text = normalize(block.text);
     length += text.length;
     if (!text || length > MAX_DOCUMENT_TEXT) throw new Error('Use nonempty blocks and limit document text to 100,000 characters.');
-    return { kind: block.kind, text };
+    const color=block.color;
+    if(color!==undefined&&(typeof color!=='string'||!Object.hasOwn(DOCUMENT_COLORS,color)))throw new Error('Unsupported document color.');
+    return { kind: block.kind, text, ...(color===undefined?{}:{color}) };
   }) };
 }
 

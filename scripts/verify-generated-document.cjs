@@ -45,6 +45,7 @@ async function verifyWorker(dataDir) {
  await assert.rejects(saveGeneratedDocument(dataDir,{...options,format:'docx'}),/already exists/);
  assert.deepEqual(await readFile(await resolveStudyItem(dataDir,docx)),word);
  const result={pdfPages:pages.length,bilingualText:true,safeWorkspace:true,noOverwrite:true,wordCreated:true};
+ await (await import('../apps/inno-agent/dist/scoreler/library.js')).waitForIndexing(dataDir);
  studentStore(dataDir).close();
  await writeFile(join(dataDir,'verification.json'),JSON.stringify(result));
 }

@@ -13,7 +13,7 @@ export const widgetStyles = `
 .study-widget-view .comparison-title span{font-size:.75rem;background:color-mix(in srgb,var(--study-accent) 16%,var(--widget-surface));padding:3px 7px;border-radius:6px}
 .study-widget-view ul{margin:0;padding-inline-start:1.25em}
 
-.study-widget-view{container-type:inline-size;--study-accent:var(--widget-accent);--study-ink:color-mix(in srgb,var(--study-accent) 68%,var(--widget-text))}
+.study-widget-view{container-type:inline-size;--study-accent:#2966B8;--study-ink:color-mix(in srgb,var(--study-accent) 68%,var(--widget-text))}
 .study-widget-view .explainer-layout{display:grid;gap:15px;align-items:start}
 .study-widget-view .explainer-controls{display:grid;gap:12px;min-width:0}
 .study-widget-view .explainer-input{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;font-size:.82rem;font-weight:600}
@@ -33,7 +33,7 @@ export const widgetStyles = `
 .study-widget-view .plot-current{stroke:var(--plot-ink);stroke-width:2.6;fill:none}
 .study-widget-view .plot-reference{stroke:var(--widget-text);stroke-width:1.5;opacity:.54;stroke-dasharray:5 4;fill:none}
 .study-widget-view .plot-guide{stroke:var(--plot-ink);opacity:.6;stroke-dasharray:3 3;stroke-width:1.25}
-.study-widget-view .plot-point{fill:var(--plot-ink);stroke:var(--widget-surface);stroke-width:2}
+.study-widget-view .plot-point{fill:var(--result-accent,#C53B49);stroke:var(--widget-surface);stroke-width:2}
 .study-widget-view figcaption{display:grid;gap:3px;font-size:.74rem;font-variant-numeric:tabular-nums}
 .study-widget-view .plot-baseline{opacity:.8}
 .study-widget-view .widget-reset{justify-self:start;color:var(--widget-text);border:1px solid var(--widget-line);background:var(--widget-surface);padding:5px 8px;border-radius:6px;font:inherit;font-size:.76rem;cursor:pointer}
