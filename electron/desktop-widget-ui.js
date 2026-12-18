@@ -5,6 +5,7 @@ const icon=byId('widget-icon');
 const status=byId('status'),events=byId('events'),prompt=byId('prompt'),shortcuts=byId('shortcuts');
 let last;
 const labels={
+ music:['Music','音乐'],
  upcoming:['Upcoming tasks','即将到来的任务'],reminders:['Reminders','提醒'],agenda:['Agenda','日程'],
  deadlines:['Tasks & deadlines','待办与截止日期'],email:['Recent emails','最近邮件'],
  shortcuts:['Study shortcuts','学习快捷操作'],'quick-chat':['Quick chat','快速提问'],encouragement:['Encouragement','每日寄语'],
@@ -14,6 +15,7 @@ const eventKinds={
 };
 
 const paths={
+ music:'M9 18V5l12-2v13 M9 18a3 2 0 1 1-6 0 3 2 0 1 1 6 0ZM21 16a3 2 0 1 1-6 0 3 2 0 1 1 6 0Z',
  upcoming:'M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
  agenda:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18 M8 3v4 M16 3v4',
  reminders:'M10 21h4 M5 17h14l-2-3v-4a5 5 0 0 0-10 0v4l-2 3Z',
@@ -69,6 +71,30 @@ function scheduleRows(rows,locale){
  });
 }
 
+const musicBars=Array.from({length:18},()=>document.createElement('i'));
+byId('music-bars').append(...musicBars);
+for(const action of ['toggle','previous','next','mode'])byId('music-'+action).addEventListener('click',()=>widget.music(action).catch(handleError));
+byId('music-open').addEventListener('click',()=>widget.calendar().catch(handleError));
+byId('music-seek').addEventListener('change',event=>widget.music({seek:Number(event.target.value)}).catch(handleError));
+function renderMusic(value,en){
+ const seek=byId('music-seek');
+ const mode=value?.mode??'order';
+ byId('music-title').textContent=value?.title||(en?'Choose a track':'选择歌曲');
+ byId('music-lyric').textContent=value?.lyric??'';
+ byId('music-open').textContent=en?'Open library':'打开音乐库';
+ byId('music-toggle').textContent=value?.playing?'Ⅱ':'▶';
+ byId('music-toggle').ariaLabel=value?.playing?(en?'Pause':'暂停'):(en?'Play':'播放');
+ byId('music-previous').ariaLabel=en?'Previous':'上一首';
+ byId('music-next').ariaLabel=en?'Next':'下一首';
+ byId('music-mode').textContent={order:'⇥',shuffle:'⤨',repeat:'↻¹'}[mode];
+ byId('music-mode').title=byId('music-mode').ariaLabel={order:en?'In order':'顺序播放',shuffle:en?'Shuffle':'随机播放',repeat:en?'Repeat one':'单曲循环'}[mode];
+ seek.ariaLabel=en?'Position':'播放进度';
+ seek.max=String(value?.duration||1);
+ if(document.activeElement!==seek)seek.value=String(value?.time??0);
+ seek.disabled=!value?.duration;
+ musicBars.forEach((bar,index)=>bar.style.setProperty('--music-level',String(value?.levels?.[index]??0)));
+}
+
 function render(value){
  last=value;
  const {locale,id,rows,loaded,failed,theme,collapsed,opacity,glints}=value,en=locale==='en';
@@ -84,6 +110,7 @@ function render(value){
   else document.documentElement.style.removeProperty('--glint-'+index);
  });
  for(let i=glints.length;i<4;i++)document.documentElement.style.removeProperty('--glint-'+i);
+ document.body.dataset.music=String(id==='music');
  document.body.dataset.encouragement=String(id==='encouragement');
  if(icon.dataset.id!==id){renderIcon(id);icon.dataset.id=id;}
  document.body.dataset.collapsed=String(collapsed);
@@ -113,7 +140,9 @@ function render(value){
   button.addEventListener('click',()=>widget.calendar(action).catch(handleError));
   return button;
  })));
- status.textContent=id==='encouragement'?value.message:id.startsWith('plugin:')||['quick-chat','shortcuts'].includes(id)?'':
+ byId('music').hidden=id!=='music';
+ if(id==='music')renderMusic(value.music,en);
+ status.textContent=id==='music'?'':id==='encouragement'?value.message:id.startsWith('plugin:')||['quick-chat','shortcuts'].includes(id)?'':
   !loaded?(en?'Loading…':'正在加载…'):
   failed?(id==='email'?(en?'Email is unavailable.':'邮件暂不可用。'):(en?'Schedule unavailable.':'日程暂不可用。')):
   id==='email'&&!value.mailConfigured?(en?'Connect your school email in Scoreler.':'请在 Scoreler 中连接学校邮箱。'):
@@ -153,6 +182,7 @@ document.body.addEventListener('pointerdown',event=>{
  if(!target||event.button!==0||last?.collapsed)return;
  const kind=target.classList.contains('widget-resize')?'resize':'move';
  drag={id:event.pointerId,kind,x:event.screenX,y:event.screenY,changed:false};
+ event.preventDefault();
  target.setPointerCapture(event.pointerId);
  void widget.gesture('start',kind).catch(handleError);
 });
@@ -186,5 +216,6 @@ document.body.addEventListener('click',event=>{
   void widget.calendar().catch(handleError);
 });
 widget.subscribe(render);
+widget.onMusic(value=>renderMusic(value,last?.locale==='en'));
 widget.onError(handleError);
 widget.state().then(render).catch(handleError);

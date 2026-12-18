@@ -1,10 +1,10 @@
-export const pageFeatures=['home','assistant','calendar','library','exams','mistakes','notes','videos','email','browser'] as const;
+export const pageFeatures=['home','assistant','calendar','library','exams','mistakes','notes','videos','email','music','browser'] as const;
 export const toolFeatures=['dictation','capsules','calculator','timer','stopwatch','startup','wheel','markdown','number','plugins'] as const;
 export type ToolFeature=typeof toolFeatures[number];
 export type FeatureId=typeof pageFeatures[number]|ToolFeature;
 export type PluginTileId=`plugin:${string}`;
 export type ToolboxId=FeatureId|PluginTileId;
-export const todayWidgets=['agenda','deadlines','shortcuts','quick-chat','upcoming','email','encouragement'] as const;
+export const todayWidgets=['agenda','deadlines','shortcuts','quick-chat','upcoming','email','encouragement','music'] as const;
 export type TodayWidget=typeof todayWidgets[number]|PluginTileId;
 export const isTodayWidget=(id:string):id is TodayWidget=>todayWidgets.includes(id as typeof todayWidgets[number])||isPluginTileId(id);
 export const defaultTodayWidgets:readonly TodayWidget[]=['encouragement','agenda','deadlines','shortcuts','quick-chat'];
@@ -27,7 +27,7 @@ export interface LayoutAppearance {
   density:'compact'|'standard'|'spacious';
   textSize:'small'|'standard'|'large';
   mode:'system'|'light'|'dark';
-  surface:'glass'|'solid';
+  surface:'glass'|'frosted'|'solid';
   shortcuts:boolean;
   featureAccents:Partial<Record<ToolboxId,string>>;
 }
@@ -63,7 +63,7 @@ function layoutAppearance(raw:Partial<LayoutAppearance>):LayoutAppearance {
   density:raw.density==='compact'||raw.density==='spacious'?raw.density:defaults.density,
   textSize:raw.textSize==='large'||raw.textSize==='small'?raw.textSize:defaults.textSize,
   mode:raw.mode==='system'||raw.mode==='dark'?raw.mode:defaults.mode,
-  surface:raw.surface==='solid'?'solid':'glass',
+  surface:raw.surface==='solid'||raw.surface==='frosted'?raw.surface:'glass',
   shortcuts:raw.shortcuts!==false,
   featureAccents:Object.fromEntries(accents.slice(0,100).filter(([id,value])=>isToolboxId(id)&&typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)))
  };

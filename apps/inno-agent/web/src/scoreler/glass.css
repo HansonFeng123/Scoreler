@@ -1,20 +1,47 @@
-/* Thick, tinted materials keep a picture visible without placing text directly
-   on its changing pixels. Nested controls use a solid backing. */
-.scoreler { color:var(--text); --muted:var(--text); --glass:color-mix(in srgb,var(--glass-tint,var(--surface)) var(--glass-opacity,86%),transparent); --glass-edge:color-mix(in srgb,var(--text) 22%,transparent); }
-.scoreler.scoreler :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat) {
-  background:var(--glass); background-image:none;
-  backdrop-filter:blur(var(--glass-blur,26px)) saturate(140%) contrast(var(--glass-contrast,1)) brightness(var(--glass-brightness,1));
-  -webkit-backdrop-filter:blur(var(--glass-blur,26px)) saturate(140%) contrast(var(--glass-contrast,1)) brightness(var(--glass-brightness,1));
+/* The desktop widget's glass uses a clear center and colored edge reflections. */
+.scoreler {
+  color:var(--text);
+  --muted:var(--text);
+  --glass-fill:clamp(18%,calc(100% - (100% - var(--glass-opacity,86%)) * 3.7),100%);
+  --glass:color-mix(in srgb,var(--glass-tint,var(--surface)) var(--glass-fill),transparent);
+  --glass-edge:color-mix(in srgb,var(--text) 19%,transparent);
+  --glass-glint-strength:clamp(0%,calc(100% - var(--glass-fill)),26%);
+  --glass-glint:color-mix(in srgb,var(--accent) var(--glass-glint-strength),transparent);
+  --glass-prism:color-mix(in srgb,var(--surface) 62%,var(--accent));
+  --glass-rim-light:rgb(255 255 255 / .62);
+  --glass-rim-dark:color-mix(in srgb,var(--accent) 24%,transparent);
+  --glass-optics:
+    radial-gradient(ellipse at 3% 2%,var(--glass-glint),transparent 58%),
+    radial-gradient(ellipse at 100% 4%,color-mix(in srgb,var(--glass-rim-light) 35%,transparent),transparent 58%),
+    radial-gradient(ellipse at 4% 101%,color-mix(in srgb,var(--glass-rim-light) 23%,transparent),transparent 60%),
+    radial-gradient(ellipse at 104% 104%,color-mix(in srgb,var(--glass-prism) var(--glass-glint-strength),transparent),transparent 60%);
+  --glass-filter:blur(min(4px,calc(var(--glass-blur,26px) * .18))) saturate(128%) contrast(var(--glass-contrast,1)) brightness(var(--glass-brightness,1));
+  --glass-depth:inset 0 1px 0 var(--glass-rim-light),inset 1px 0 0 rgb(255 255 255 / .17),
+    inset -1px -1px 1px var(--glass-rim-dark),0 8px 28px rgb(0 0 0 / .07);
+}
+:root[data-theme=dark] .scoreler {
+  --glass-fill:clamp(38%,calc(100% - (100% - var(--glass-opacity,86%)) * 3.2),100%);
+  --glass-rim-light:rgb(218 232 253 / .25);
+  --glass-rim-dark:rgb(0 0 0 / .25);
+}
+.scoreler.scoreler :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading,.workspace-browser,.workspace-search) {
+  background-color:var(--glass);
+  background-image:var(--glass-optics);
+  backdrop-filter:var(--glass-filter);
+  -webkit-backdrop-filter:var(--glass-filter);
   border-color:var(--glass-edge);
-  box-shadow:inset 0 1px 0 #ffffff32,0 8px 28px #00000012;
+  box-shadow:var(--glass-depth);
   color:var(--text);
 }
 .scoreler .chat { min-width:0; }
-.scoreler :is(.page-heading,.today-heading) { background:var(--glass); backdrop-filter:blur(var(--glass-blur,26px)) contrast(var(--glass-contrast,1)) brightness(var(--glass-brightness,1)); border:1px solid var(--glass-edge); border-radius:18px; padding:20px; }
-.scoreler .home-encouragement { background:var(--glass); backdrop-filter:blur(26px); border-radius:12px; padding:12px 16px; margin-top:0; color:var(--text); }
+.scoreler :is(.page-heading,.today-heading) { border:1px solid var(--glass-edge); border-radius:18px; padding:20px; }
+.scoreler .home-encouragement { border-radius:12px; padding:12px 16px; margin-top:0; }
+.scoreler.scoreler[data-surface=solid] :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading,.workspace-browser,.workspace-search) {
+  background:var(--surface); backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none;
+}
 .scoreler :is(input,textarea,select,.secondary,.segmented,.search-box) { background:var(--surface); color:var(--text); }
 .scoreler :is(input,textarea)::placeholder { color:var(--text); opacity:.7; }
-.scoreler :is(.panel .panel,.panel .composer) { background:var(--surface); backdrop-filter:none; box-shadow:none; }
+.scoreler.scoreler :is(.panel .panel,.panel .composer) { background:var(--surface); backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none; }
 .scoreler .primary,.scoreler .send { background:var(--accent); background-image:none; color:var(--on-accent,#fff); font-weight:600; }
 .scoreler .modal { background:var(--surface); color:var(--text); border:1px solid var(--line); backdrop-filter:none; }
 .scoreler .modal .button-row { display:flex; flex-direction:row; justify-content:flex-end; gap:12px; margin-top:24px; }
@@ -24,12 +51,11 @@
 .scoreler .chat-history>button { color:var(--text); font-weight:500; }
 .scoreler .quiet-note,.scoreler .sidebar-footer,.scoreler .space-label,.scoreler .text-button { color:var(--text); opacity:1; }
 .scoreler button:focus-visible { outline:3px solid var(--text); outline-offset:3px; }
-.glass-transparency { margin:22px 0; padding:18px 0; border-bottom:1px solid var(--line); }
-.glass-transparency output { float:right; font-variant-numeric:tabular-nums; }
+.glass-transparency output { font-variant-numeric:tabular-nums; }
 .glass-transparency input[type=range] { width:100%; padding:0; height:28px; border:0; box-shadow:none; accent-color:var(--accent); cursor:ew-resize; }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
- .scoreler { --glass:var(--surface); --glass-edge:var(--text); }
- .scoreler :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading,.home-encouragement) { background:var(--surface); backdrop-filter:none; -webkit-backdrop-filter:none; }
+ .scoreler { --glass:var(--surface); --glass-edge:var(--text); --glass-optics:none; --glass-depth:none; }
+ .scoreler.scoreler :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading,.workspace-browser,.workspace-search) { background:var(--surface); backdrop-filter:none; -webkit-backdrop-filter:none; }
 }
 @media (prefers-reduced-motion:reduce) { .scoreler * { scroll-behavior:auto; } }
 
@@ -60,6 +86,34 @@
 .dictation-grading-instructions textarea{width:100%;margin:0;resize:vertical}
 .dictation-submit-row>.primary{margin:0;min-height:44px}
 
-.embedded-plugin{min-width:0;padding:16px}.embedded-plugin .section-heading{margin-bottom:12px;gap:12px;flex-wrap:wrap}.embedded-plugin-slot{height:max(360px,calc(100vh - 250px));position:relative;overflow:hidden;background:var(--surface);border-radius:8px}.toolbox-tile small{font-size:.72rem}
+.embedded-plugin{min-width:0}.embedded-plugin-slot{height:max(360px,calc(100vh - 210px));position:relative;overflow:hidden;background:transparent}.toolbox-tile small{font-size:.72rem}
 
 .plugin-heading{flex-wrap:wrap}.plugin-heading .button-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.plugin-heading .button-row button{display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+
+.scoreler.scoreler[data-surface=frosted] {
+  --glass-fill:var(--glass-opacity,86%);
+  --glass-optics:none;
+  --glass-filter:blur(clamp(12px,var(--glass-blur,26px),28px)) saturate(105%);
+}
+.scoreler.scoreler .calendar.panel {
+  --glass:color-mix(in srgb,var(--glass-tint,var(--surface)) max(70%,var(--glass-fill)),transparent);
+  --glass-filter:blur(20px) saturate(105%);
+}
+.scoreler.scoreler:not([data-surface=solid]) :is(.workspace-locations,.calendar-toolbar,.calendar-cell.muted) {
+  background:color-mix(in srgb,var(--text) 5%,transparent);
+}
+.scoreler .workspace-search input {background:transparent}
+.scoreler .settings-section form {display:grid;gap:var(--settings-control-gap)}
+.scoreler .settings-section form > :is(button,.button-row) {justify-self:start}
+.scoreler .appearance-controls {
+  min-inline-size:0;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
+  gap:var(--settings-control-gap);
+  margin:0;
+  padding:0;
+  border:0;
+}
+.scoreler .appearance-controls > label {margin:0}
+.scoreler .appearance-controls .layout-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.scoreler .appearance-controls input[type=color] {width:3rem;min-height:2rem;padding:3px}

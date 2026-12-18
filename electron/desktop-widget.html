@@ -13,6 +13,13 @@
  <p id="status" role="status"></p>
  <ul id="events"></ul>
  <div id="shortcuts" hidden></div>
+ <section id="music" hidden>
+  <strong id="music-title"></strong><p id="music-lyric"></p>
+  <input id="music-seek" type="range" min="0" max="1" step="any" value="0">
+  <span id="music-bars" aria-hidden="true"></span>
+  <div class="music-widget-controls"><button id="music-mode" type="button">⇥</button><button id="music-previous" type="button">⏮</button><button id="music-toggle" type="button">▶</button><button id="music-next" type="button">⏭</button></div>
+  <button id="music-open" type="button"></button>
+ </section>
  <textarea id="prompt" hidden maxlength="4000"></textarea>
 </main>
 <footer id="composer-action" hidden><button type="button" id="calendar"></button></footer>

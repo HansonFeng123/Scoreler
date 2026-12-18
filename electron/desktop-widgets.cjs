@@ -4,17 +4,17 @@ const {atomicWrite}=require('./windows-icon.cjs');
 const {pluginTheme,themeUpdate}=require('./plugin-theme.cjs');
 const {clampBounds}=require('./companion-state.cjs');
 const {lowerDesktopWidget}=require('./desktop-widget-z-order.cjs');
-const {ids,isPluginId,modes,normalizeWidgetLayout,availableWidgetBounds,edgeSide,edgeWidgetBounds,desktopWidgetItems,desktopMailItems,widgetAppearance,widgetTheme,widgetAccents,widgetTransparency,widgetSurfaceOpacity,widgetImageColors}=require('./desktop-widget-state.cjs');
+const {resizedWidgetBounds,ids,isPluginId,modes,normalizeWidgetLayout,availableWidgetBounds,edgeSide,edgeWidgetBounds,desktopWidgetItems,desktopMailItems,widgetAppearance,widgetTheme,widgetAccents,widgetTransparency,widgetSurfaceOpacity,widgetImageColors}=require('./desktop-widget-state.cjs');
 
 const titles={
  upcoming:'Upcoming tasks',reminders:'Reminders',agenda:'Agenda',deadlines:'Tasks & deadlines',
- email:'Recent emails',shortcuts:'Study shortcuts','quick-chat':'Quick chat',encouragement:'Encouragement',
+ email:'Recent emails',shortcuts:'Study shortcuts','quick-chat':'Quick chat',encouragement:'Encouragement',music:'Music',
 };
 function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppearance,getEvents,getMail=()=>null,
  getPlugin=()=>null,attachPlugin,nativeImage,validateMain,getMainWindow,openCalendar,openPage,getEncouragement=()=>'',isQuitting}){
  const file=path.join(home,'config','desktop-widgets.json'),windows=new Map(),pendingBounds=new Map();
  const expanded=new Set(),pluginViews=new Map(),lowering=new Map(),gestures=new Map();
- let lastImage,themeGlints=[];
+ let lastImage,themeGlints=[],music=null;
  let saved,items=desktopWidgetItems([]),loaded=false,failed=false,timer,refreshing=false,disposed=false;
  try{saved=normalizeWidgetLayout(JSON.parse(fs.readFileSync(file,'utf8')));}
  catch{saved=normalizeWidgetLayout();}
@@ -56,6 +56,7 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
    pinned:config.pinned,placement:config.placement,collapsed,side,
    rows:id==='email'?desktopMailItems(mail?.messages):items[id]??[],
    loaded:mail?true:loaded,failed:mail?!!mail.error:failed,mailConfigured:mail?.configured===true,theme,transparency,opacity:widgetSurfaceOpacity[transparency],customOpacity,glints,locale,
+   ...(id==='music'?{music}:{}),
    ...(id==='encouragement'?{message:getEncouragement(locale)}:{})};
  };
  const emitSettings=()=>{
@@ -75,7 +76,7 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
   if(!view||view.isDestroyed()||win.isDestroyed())return;
   const [width,height]=win.getContentSize();
   const collapsed=saved[id].placement==='edge'&&!expanded.has(id);
-  view.setBounds({x:1,y:45,width:collapsed?0:width-2,height:collapsed?0:height-46});
+  view.setBounds({x:1,y:25,width:collapsed?0:width-2,height:collapsed?0:height-26});
  }
  function lower(id,win){
   lowering.get(id)?.abort();
@@ -117,6 +118,7 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
   const en=appearance().locale==='en';
   const layoutLabels=en?['Always on top','Hide at screen edge','Behind windows']:['始终置顶','隐藏到屏幕边缘','置于窗口后方'];
   const shapes=[
+   ...(id==='music'?[{label:en?'Compact':'紧凑',width:248,height:195}]:[]),
    {label:en?'Wide':'宽版',width:520,height:230},
    {label:en?'Tall':'竖版',width:310,height:420},
   ];
@@ -278,9 +280,7 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
   if(current.kind==='move')win.setPosition(bounds.x+dx,bounds.y+dy);
   else{
    const area=screen.getDisplayMatching(bounds).workArea;
-   const width=Math.max(260,Math.min(900,area.x+area.width-bounds.x,bounds.width+dx));
-   const height=Math.max(190,Math.min(1000,area.y+area.height-bounds.y,bounds.height+dy));
-   win.setSize(width,height);
+   win.setBounds(resizedWidgetBounds(id,bounds,area,dx,dy));
   }
   return true;
  }
@@ -310,9 +310,16 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
   if(action==='peek'&&saved[id].placement==='edge'){
    expanded.add(id);const win=windows.get(id);arrange(id,win);arrangeEdges();win.focus();emit();return snapshot(id);
   }
+  if(action==='music'&&id==='music'){
+   const command=['toggle','next','previous','mode'].includes(value)?value:
+    Number.isFinite(value?.seek)?{seek:Math.max(0,value.seek)}:null;
+   if(!command)throw Error('Invalid music action');
+   getMainWindow()?.webContents.send('scoreler-music-command',command);
+   return true;
+  }
   if(action==='calendar'){
    if(isPluginId(id)){openPage?.('toolbox',undefined,id);return true;}
-   let target=id==='encouragement'?'home':id==='email'?'email':id==='quick-chat'?'assistant':id==='shortcuts'?'toolbox':'calendar';
+   let target=id==='music'?'music':id==='encouragement'?'home':id==='email'?'email':id==='quick-chat'?'assistant':id==='shortcuts'?'toolbox':'calendar';
    let prompt;
    if(id==='quick-chat'&&typeof value==='string')prompt=value.trim().slice(0,4000);
    if(id==='shortcuts'){
@@ -326,6 +333,15 @@ function createDesktopWidgets({BrowserWindow,Menu,screen,ipcMain,home,getAppeara
    return true;
   }
   throw Error('Invalid widget action');
+ });
+ ipcMain.handle('scoreler-music-snapshot',(event,value)=>{
+  validateMain(event);
+  if(!value||typeof value.title!=='string'||typeof value.lyric!=='string'||
+   !Number.isFinite(value.time)||!Number.isFinite(value.duration)||!['order','shuffle','repeat'].includes(value.mode))throw Error('Invalid music state');
+  music={title:value.title.slice(0,255),lyric:value.lyric.slice(0,500),time:value.time,duration:value.duration,playing:value.playing===true,mode:value.mode,
+   levels:Array.isArray(value.levels)?value.levels.slice(0,18).map(n=>Number.isFinite(n)?Math.max(0,Math.min(1,n)):0):[]};
+  const win=windows.get('music');
+  if(win&&!win.isDestroyed())win.webContents.send('scoreler-desktop-widget-music',music);
  });
  return {refreshAppearance(){
    for(const [id,win] of windows)if(!win.isDestroyed())refreshWindowAppearance(id);

@@ -145,6 +145,11 @@ async function verifyWindowsGlassAndDrag(win){
    point(moved.x+moved.width+23,moved.y+moved.height+16));
   assert.equal(win.getBounds().width,moved.width+32);
   assert.equal(win.getBounds().height,moved.height+25);
+  const enlarged=win.getBounds();
+  await probeWindowsWidget(win,'drag',point(enlarged.x+enlarged.width-10,enlarged.y+enlarged.height-10),
+   point(enlarged.x+enlarged.width-42,enlarged.y+enlarged.height-35));
+  assert.equal(win.getBounds().width,moved.width);
+  assert.equal(win.getBounds().height,moved.height);
  }finally{board.destroy();}
 }
 

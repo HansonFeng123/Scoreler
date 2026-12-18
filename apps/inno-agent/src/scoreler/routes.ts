@@ -1,3 +1,4 @@
+import {musicRoute} from './music.js';
 import {appearanceState} from './appearance.js';
 import {randomUUID} from 'node:crypto';
 import {featureLayout} from './feature-layout.js';
@@ -28,7 +29,8 @@ export async function handleStudentRoutes(req: IncomingMessage, res: ServerRespo
     return value as Record<string,unknown>;
   };
   try {
-    if(pathname==='/api/student/appearance'&&method==='GET'){json(res,200,store.get('meta','appearance')||{selected:null,themes:[]});
+    if(pathname==='/api/student/music'||pathname.startsWith('/api/student/music/')){await musicRoute(req,res,method,url,dataDir);
+    }else if(pathname==='/api/student/appearance'&&method==='GET'){json(res,200,store.get('meta','appearance')||{selected:null,themes:[]});
     }else if(pathname==='/api/student/appearance'&&method==='PUT'){const raw=await body();let value;try{value=appearanceState(raw);}catch(error){throw new StudentError((error as Error).message);}store.put('meta',{id:'appearance',...value});json(res,200,value);
     }else if(pathname==='/api/student/feature-layout'&&method==='GET'){json(res,200,featureLayout(store.get('meta','feature-layout')));
     }else if(pathname==='/api/student/feature-layout'&&method==='PUT'){const layout=featureLayout(await body());store.put('meta',{id:'feature-layout',...layout});json(res,200,layout);

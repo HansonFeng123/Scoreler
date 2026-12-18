@@ -43,6 +43,8 @@ describe('study widget contract',()=>{
   it('rejects unsupported operations, duplicate inputs, and invalid bounds',()=>{
     const withExpression=(expression:unknown)=>({...force,results:[{...force.results[0],expression}]});
     for(const invalid of [
+      {...force,presets:[{label:'Bad preset',values:[{input:'other',value:0}]}]},
+      {...force,inputs:[{...force.inputs[0],units:[{unit:'kN',scale:0}]},force.inputs[1]]},
       {...force,html:'<script>alert(1)</script>'},
       {...force,visual:{kind:'graph',input:'other',result:0}},
       {...force,visual:{kind:'vector',result:2}},

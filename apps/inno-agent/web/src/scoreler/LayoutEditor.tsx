@@ -5,22 +5,22 @@ import {
   type FeatureLayout,type FeatureZone,type LayoutAppearance,type TodayWidget,type ToolboxId
 } from '../../../src/scoreler/feature-layout.js';
 
-export const layoutTitle=(en:boolean)=>en?'Appearance & layout':'外观与布局';
+export const layoutTitle=(en:boolean)=>en?'Layout':'布局';
 export const widgetLabel=(id:typeof todayWidgets[number],en:boolean)=>({
   agenda:en?'Agenda':'日程',deadlines:en?'Deadlines':'截止日期',
   shortcuts:en?'Study shortcuts':'学习快捷操作','quick-chat':en?'Quick chat':'快速提问',
   upcoming:en?'Upcoming events':'即将到来的日程',email:en?'Recent emails':'最近邮件',
+  music:en?'Music':'音乐',
   encouragement:en?'Encouragement':'每日鼓励'
 })[id];
 
 export type LayoutFeature = {id:ToolboxId; label:string};
-type Section = 'appearance'|'navigation'|'today'|'presets';
+type Section = 'navigation'|'today'|'presets';
 const zones=['sidebar','toolbox','hidden'] as const;
 
 export function LayoutEditor({en,draft,features,section,change,undo,canUndo,apply,cancel}:{en:boolean;draft:FeatureLayout;
   features:LayoutFeature[];section:Section;change:(next:FeatureLayout)=>void;undo:()=>void;canUndo:boolean;apply:()=>Promise<void>;cancel:()=>void}){
   const [tab,setTab]=useState(section),[name,setName]=useState(''),[saving,setSaving]=useState(false),[error,setError]=useState('');
-  const [accentFeature,setAccentFeature]=useState<ToolboxId>('assistant');
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.querySelector<HTMLElement>('.layout-editor-close')?.focus();},[]);
   const appearance=draft.appearance??defaultLayoutAppearance();
@@ -51,14 +51,13 @@ export function LayoutEditor({en,draft,features,section,change,undo,canUndo,appl
     [next[index],next[other]]=[next[other]!,next[index]!];
     edit({...draft,today:[...next,...(draft.today??[]).filter(id=>id.startsWith('plugin:'))]});
   };
-  const labels={appearance:en?'Appearance':'外观',navigation:en?'Navigation':'导航',today:en?'Today':'今天',presets:en?'Presets':'预设'};
+  const labels={navigation:en?'Navigation':'导航',today:en?'Today':'今天',presets:en?'Presets':'预设'};
   const setting=<Value extends string,>(label:string,value:Value,options:readonly [Value,string][],onChange:(value:Value)=>void)=>
     <label>{label}<select value={value} onChange={e=>onChange(e.target.value as Value)}>
       {options.map(([id,label])=><option value={id} key={id}>{label}</option>)}
     </select></label>;
   const reset=()=>{
     if(tab==='today')edit({...draft,today:undefined,sizes:undefined,widgets:undefined});
-    if(tab==='appearance')edit({...draft,appearance:defaultLayoutAppearance()});
     if(tab==='navigation'){
       const next={...draft,...defaultFeatureLayout()};
       delete next.hidden;edit(next);
@@ -72,22 +71,6 @@ export function LayoutEditor({en,draft,features,section,change,undo,canUndo,appl
     <nav aria-label={layoutTitle(en)}>{(Object.keys(labels) as Section[]).map(key=>
       <button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{labels[key]}</button>)}</nav>
     <div className="layout-editor-body"><fieldset disabled={saving} className="layout-editor-fields">
-      {tab==='appearance'&&<div className="layout-settings">
-        {setting(en?'Color mode':'颜色模式',appearance.mode,[['system',en?'System':'跟随系统'],['light',en?'Light':'浅色'],['dark',en?'Dark':'深色']],v=>setAppearance('mode',v))}
-        {setting(en?'Surface':'表面样式',appearance.surface,[['glass',en?'Glass':'玻璃'],['solid',en?'Solid':'纯色']],v=>setAppearance('surface',v))}
-        {setting(en?'Density':'界面密度',appearance.density,[['compact',en?'Compact':'紧凑'],['standard',en?'Standard':'标准'],['spacious',en?'Spacious':'宽松']],v=>setAppearance('density',v))}
-        {setting(en?'Text size':'文字大小',appearance.textSize,[['small',en?'Small':'小'],['standard',en?'Standard':'标准'],['large',en?'Large':'大']],v=>setAppearance('textSize',v))}
-        <label><input type="checkbox" checked={appearance.shortcuts} onChange={e=>setAppearance('shortcuts',e.target.checked)}/>{en?'Assistant shortcuts':'助手快捷操作'}</label>
-        <label>{en?'Feature accent':'功能强调色'}<select value={accentFeature} onChange={e=>setAccentFeature(e.target.value as ToolboxId)}>
-          {features.map(({id,label})=><option key={id} value={id}>{label}</option>)}
-        </select></label>
-        <div className="layout-row">
-          <input type="color" aria-label={en?'Accent color':'强调色'} value={appearance.featureAccents[accentFeature]??'#507c66'} onChange={e=>setAppearance('featureAccents',{...appearance.featureAccents,[accentFeature]:e.target.value})}/>
-          <button type="button" className="secondary" disabled={!appearance.featureAccents[accentFeature]} onClick={()=>{
-            const next={...appearance.featureAccents};delete next[accentFeature];setAppearance('featureAccents',next);
-          }}>{en?'Use theme color':'使用主题颜色'}</button>
-        </div>
-      </div>}
       {tab==='navigation'&&<>
         <div className="layout-settings">
           {setting(en?'Sidebar position':'侧栏位置',appearance.sidebarSide,[['left',en?'Left':'左侧'],['right',en?'Right':'右侧']],v=>setAppearance('sidebarSide',v))}
@@ -127,7 +110,11 @@ export function LayoutEditor({en,draft,features,section,change,undo,canUndo,appl
           }}>{en?'Save preset':'保存预设'}</button>
         </div>
         {(draft.presets??[]).map(item=><div key={item.name} className="layout-row"><span>{item.name}</span>
-          <button className="secondary" onClick={()=>edit({...item.layout,presets:draft.presets})}>{en?'Preview':'预览'}</button>
+          <button className="secondary" onClick={()=>edit({...item.layout,presets:draft.presets,appearance:{
+            ...appearance,
+            sidebarSide:item.layout.appearance?.sidebarSide??appearance.sidebarSide,
+            sidebarIcons:item.layout.appearance?.sidebarIcons??appearance.sidebarIcons,
+          }})}>{en?'Preview':'预览'}</button>
           <button className="icon-button" aria-label={en?'Remove preset':'移除预设'} onClick={()=>edit({...draft,presets:draft.presets?.filter(p=>p.name!==item.name)})}><X size={16}/></button>
         </div>)}
       </>}

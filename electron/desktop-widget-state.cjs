@@ -1,5 +1,5 @@
 const {TAB_HEIGHT}=require('./companion-edge.cjs');
-const ids=['upcoming','reminders','agenda','deadlines','email','shortcuts','quick-chat','encouragement'];
+const ids=['upcoming','reminders','agenda','deadlines','email','shortcuts','quick-chat','encouragement','music'];
 const isPluginId=id=>typeof id==='string'&&/^plugin:[a-z][a-z0-9-]{2,63}$/.test(id);
 const modes=['top','edge','desktop'];
 const {clampBounds}=require('./companion-state.cjs');
@@ -50,6 +50,15 @@ function widgetTheme(global={},local={}){
  return {...global,theme:scheme,variables:{...variables,'--surface':surface,'--accent':accent}};
 }
 
+const minimumWidgetSize=id=>id==='music'?{width:218,height:176}:{width:260,height:190};
+
+function resizedWidgetBounds(id,bounds,area,dx,dy){
+ const minimum=minimumWidgetSize(id);
+ const width=Math.min(Math.max(minimum.width,bounds.width+dx),900,area.width);
+ const height=Math.min(Math.max(minimum.height,bounds.height+dy),1000,area.height);
+ return clampBounds({...bounds,width,height},area);
+}
+
 function normalizeWidgetLayout(value){
  const raw=value&&typeof value==='object'?value:{};
  const plugins=Object.keys(raw).filter(isPluginId).slice(0,40);
@@ -57,11 +66,11 @@ function normalizeWidgetLayout(value){
   const config=raw[id]??{},bounds=config.bounds;
   const valid=bounds&&['x','y','width','height'].every(key=>Number.isSafeInteger(bounds[key]));
   const placement=modes.includes(config.placement)?config.placement:(config.pinned===false?'desktop':'top');
-  const appearance=widgetAppearance(config.appearance);
+  const appearance=widgetAppearance(config.appearance),minimum=minimumWidgetSize(id);
   return [id,{visible:config.visible===true,pinned:placement!=='desktop',placement,
    ...(Object.keys(appearance).length?{appearance}:{}),
-   ...(valid?{bounds:{x:bounds.x,y:bounds.y,width:Math.max(260,Math.min(900,bounds.width)),
-    height:Math.max(190,Math.min(1000,bounds.height))}}:{})}];
+   ...(valid?{bounds:{x:bounds.x,y:bounds.y,width:Math.max(minimum.width,Math.min(900,bounds.width)),
+    height:Math.max(minimum.height,Math.min(1000,bounds.height))}}:{})}];
  }));
 }
 
@@ -109,5 +118,5 @@ function desktopMailItems(messages){
   start:Date.parse(m.date)||null,unread:m.unread===true,
  }));
 }
-module.exports={ids,isPluginId,modes,normalizeWidgetLayout,availableWidgetBounds,edgeSide,edgeWidgetBounds,desktopWidgetItems,
+module.exports={resizedWidgetBounds,ids,isPluginId,modes,normalizeWidgetLayout,availableWidgetBounds,edgeSide,edgeWidgetBounds,desktopWidgetItems,
  desktopMailItems,widgetAppearance,widgetTheme,widgetSchemes,widgetAccents,widgetTransparency,widgetSurfaceOpacity,widgetImageColors};

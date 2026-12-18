@@ -1,5 +1,7 @@
 # Scoreler
 
+Scoreler 1.4.8 新增本地音乐库、播放列表、同步歌词、助手导入和桌面播放器，并在外观设置中提供液态玻璃和磨砂玻璃选项。
+
 Scoreler 是一个专注于学习的个人 AI Agent。
 
 [English](README.md) | 简体中文

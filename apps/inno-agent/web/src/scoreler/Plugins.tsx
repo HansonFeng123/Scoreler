@@ -1,16 +1,40 @@
-import {RefreshCw} from 'lucide-react';
+import {Download,RefreshCw} from 'lucide-react';
+import type {ChatToolRecord} from '../types/chat.js';
 import type {ToolboxPlugin} from './EmbeddedPlugin.js';
 import {useEffect,useRef,useState} from 'react';
 type Meta={apiVersion?:number;id:string;owner:string;name:string;description:string;version:string;scoreler:{min:string;max:string};permissions:string[]};
 type Installed={manifest:Meta;origin:string;enabled:boolean;sha256:string;updateVersion?:string};
 type Entry=Omit<Meta,'version'>&{repository:string;subjects:string[];keywords:string[];releases:{version:string;release:string;download:string}[]};
 type State={catalogue:Entry[];installed:Installed[];appVersion:string;catalogueInfo?:{source:'bundled'|'cached';url:string;checkedAt:string|null}};
-export function Plugins({en,notice,openPlugin,onInstalledChange}:{en:boolean;notice:(s:string)=>void;openPlugin?:(plugin:ToolboxPlugin)=>void;onInstalledChange?:(plugins:ToolboxPlugin[])=>void}){
+export type PluginDownload={id:string;version:string;name:string};
+export function ChatPluginDownloads({tools,en,open}:{tools?:ChatToolRecord[];en:boolean;open:(request:PluginDownload)=>void}){
+ if(!window.scorelerDesktop?.plugins)return null;
+ const requests=new Map<string,PluginDownload>();
+ for(const tool of tools??[]){
+  if(tool.toolName!=='student_plugin_download'||tool.isError)continue;
+  try{
+   const parse=(value:unknown)=>typeof value==='string'?JSON.parse(value):value;
+   let data=parse(tool.result);
+   if(Array.isArray(data?.content))data=parse(data.content.find((part:{type:string})=>part.type==='text')?.text);
+   const entry=data?.pluginDownload;
+   if(typeof entry?.id==='string'&&/^[a-z0-9-]{1,70}$/.test(entry.id)&&typeof entry.version==='string'&&/^\d+\.\d+\.\d+$/.test(entry.version)&&typeof entry.name==='string'&&entry.name.length<=120)requests.set(entry.id,entry);
+  }catch{ /* Ignore incomplete tool records. */ }
+ }
+ return <>{[...requests.values()].map(entry=><button key={entry.id} type='button' className='secondary' onClick={()=>open(entry)}><Download size={16}/>{en?'Download '+entry.name:'下载 '+entry.name}</button>)}</>;
+}
+export function Plugins({en,notice,openPlugin,onInstalledChange,download,consumeDownload}:{download?:PluginDownload;consumeDownload?:()=>void;en:boolean;notice:(s:string)=>void;openPlugin?:(plugin:ToolboxPlugin)=>void;onInstalledChange?:(plugins:ToolboxPlugin[])=>void}){
  const [state,setState]=useState<State>(),[progress,setProgress]=useState<{downloaded:number;total:number}|null>(null),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[operation,setOperation]=useState(''),[review,setReview]=useState<any>();const api=window.scorelerDesktop?.plugins;const reviewRef=useRef<HTMLElement>(null);
  const [exportId,setExportId]=useState<string|null>(null),[owner,setOwner]=useState(''),[checksum,setChecksum]=useState('');
- const run=async(action:string,value?:unknown)=>{if(!api){notice(en?'Open Scoreler desktop to manage plugins.':'请在 Scoreler 桌面版中管理插件。');return;}setBusy(true);setOperation(action);setProgress(null);try{const next=await api(action,value);if(action==='review'||action==='import'){if(next)setReview(next);}else if(action==='install'){setReview(undefined);const current=await api('list');setState(current);const installed=current.installed.find((entry:Installed)=>entry.manifest.id===review?.manifest.id&&entry.manifest.version===review?.manifest.version);notice(installed?(en?'Plugin installed. Find it in Toolbox.':'插件已安装，可在百宝箱中打开。'):(en?'Installation cancelled. Review the plugin again to install it.':'安装已取消。请重新查看插件以安装。'));}else if(action==='cancel'){setReview(undefined);setState(await api('list'));}else if(action==='export-widget'){if(next?.exported){setChecksum(next.sha256);notice(en?'Plugin ZIP exported.':'已导出插件 ZIP。');}}else if(next?.catalogue){setState(next);if(action==='refresh')notice(en?'Plugin list refreshed. Installed plugins were not changed.':'插件列表已刷新，已安装插件未改变。');}}catch(error){notice(error instanceof Error?error.message:String(error));}finally{setBusy(false);setOperation('');}};
- useEffect(()=>{void run('list');return window.scorelerDesktop?.onPluginProgress?.(value=>setProgress(value));},[]);
- useEffect(()=>{if(review){reviewRef.current?.scrollIntoView({block:'start',behavior:'auto'});reviewRef.current?.focus({preventScroll:true});}},[review]);
+ const run=async(action:string,value?:unknown)=>{if(!api){notice(en?'Open Scoreler desktop to manage plugins.':'请在 Scoreler 桌面版中管理插件。');return;}setBusy(true);setOperation(action);setProgress(null);try{const next=await api(action,value);if(action==='review'||action==='import'){if(next)setReview(next);}else if(action==='install'){setReview(undefined);const current=await api('list');setState(current);const installed=current.installed.find((entry:Installed)=>entry.manifest.id===review?.manifest.id&&entry.manifest.version===review?.manifest.version);notice(installed?(en?'Plugin installed. Find it in Toolbox.':'插件已安装，可在百宝箱中打开。'):(en?'Installation cancelled. Review the plugin again to install it.':'安装已取消。请重新查看插件以安装。'));}else if(action==='cancel'){setReview(undefined);setState(await api('list'));}else if(action==='export-widget'){if(next?.exported){setChecksum(next.sha256);notice(en?'Plugin ZIP exported.':'已导出插件 ZIP。');}}else if(next?.catalogue){setState(next);if(action==='refresh')notice(en?'Plugin list refreshed. Installed plugins were not changed.':'插件列表已刷新，已安装插件未改变。');}}catch(error){notice(error instanceof Error?error.message:String(error));}finally{if(action==='review'&&!state)try{setState(await api('list'));}catch{/* Download errors are reported above. */}setBusy(false);setOperation('');}};
+ const handledDownload=useRef<PluginDownload|undefined>(undefined);
+ useEffect(()=>{
+  if(!download||handledDownload.current===download)return;
+  handledDownload.current=download;
+  consumeDownload?.();
+  void run('review',{id:download.id,version:download.version});
+ },[download]);
+ useEffect(()=>{if(!download)void run('list');return window.scorelerDesktop?.onPluginProgress?.(value=>setProgress(value));},[]);
+ useEffect(()=>{if(review){reviewRef.current?.scrollIntoView?.({block:'start',behavior:'auto'});reviewRef.current?.focus({preventScroll:true});}},[review]);
  useEffect(()=>{if(state)onInstalledChange?.(state.installed.filter(entry=>entry.enabled));},[state,onInstalledChange]);
  const matches=(entry:Entry)=>[entry.name,entry.description,...entry.subjects,...entry.keywords].join(' ').toLowerCase().includes(query.toLowerCase());
  return <div className="plugins-page"><div className="panel"><div className="plugin-heading"><div><h2>{en?'Plugins':'插件'}</h2></div><div className="button-row"><button className="secondary" disabled={busy} onClick={()=>void run('refresh')}><RefreshCw size={18}/>{en?'Refresh plugin list':'刷新插件列表'}</button><button className="secondary" disabled={busy} onClick={()=>void run('import')}>{en?'Import ZIP':'导入 ZIP'}</button></div></div>{state?.catalogueInfo&&<p className="quiet-note">{state.catalogueInfo.checkedAt?(en?'Last refreshed: ':'上次刷新：')+new Date(state.catalogueInfo.checkedAt).toLocaleString(en?'en-US':'zh-CN'):(en?'Using the bundled list. Refresh to check the online catalog.':'正在使用内置列表，可刷新获取在线目录。')}</p>}<input aria-label={en?'Search plugins':'搜索插件'} placeholder={en?'Search name, subject or keyword':'搜索名称、学科或关键词'} value={query} onChange={e=>setQuery(e.target.value)}/><p className="quiet-note">{en?'List refreshes and downloads follow the GitHub updates proxy option in Settings. Catalogue inclusion and checksums are not a security review. Tools open inside Scoreler in isolated views without a network or study-data API.':'列表刷新与下载遵循设置中的 GitHub 更新代理选项。目录收录与校验和不代表安全审查。工具在 Scoreler 内的隔离视图中打开，无网络或学习数据接口。'}</p></div>

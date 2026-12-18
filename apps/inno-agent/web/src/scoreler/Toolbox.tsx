@@ -1,5 +1,5 @@
 import {EmbeddedPlugin,type ToolboxPlugin} from './EmbeddedPlugin.js';
-import {Plugins} from './Plugins.js';
+import {Plugins,type PluginDownload} from './Plugins.js';
 import {featureCatalog} from './featureCatalog.js';
 import {featureDragType,draggedToolboxTile} from './useFeatureLayout.js';
 import {isPluginTileId,type FeatureLayout,type FeatureZone,type FeatureId,type ToolFeature,type ToolboxId,type PluginTileId} from '../../../src/scoreler/feature-layout.js';
@@ -35,7 +35,7 @@ export function randomInteger(min:number,max:number){
   do{value=crypto.getRandomValues(new Uint32Array(1))[0];}while(value>=limit);
   return min+value%span;
 }
-export function Toolbox({locale,notice,openSetup,ask,startupRequest=0,toolRequest,onToolChange,dictationId,layout,move,resetLayout,layoutAction,accentFor,openFeature,browserEnabled=false,onDragChange,installed=[],onInstalledChange}:{locale:string;notice:(s:string)=>void;openSetup?:(topic:SetupTopic)=>void;ask?:(text:string)=>void;startupRequest?:number;toolRequest?:{id:ToolFeature|PluginTileId|null;key:number};onToolChange?:(id:ToolFeature|PluginTileId|null)=>void;dictationId?:string;layout?:FeatureLayout;move?:(id:ToolboxId,zone:FeatureZone,before?:ToolboxId,plugins?:readonly PluginTileId[])=>void;resetLayout?:()=>void;layoutAction?:ReactNode;accentFor?:(id:ToolboxId)=>string|undefined;openFeature?:(id:FeatureId)=>void;browserEnabled?:boolean;onDragChange?:(active:boolean,id?:ToolboxId)=>void;installed?:ToolboxPlugin[];onInstalledChange?:(plugins:ToolboxPlugin[])=>void}){
+export function Toolbox({locale,notice,openSetup,ask,startupRequest=0,toolRequest,onToolChange,dictationId,layout,move,resetLayout,layoutAction,openFeature,browserEnabled=false,onDragChange,installed=[],onInstalledChange,download,consumeDownload}:{download?:PluginDownload;consumeDownload?:()=>void;locale:string;notice:(s:string)=>void;openSetup?:(topic:SetupTopic)=>void;ask?:(text:string)=>void;startupRequest?:number;toolRequest?:{id:ToolFeature|PluginTileId|null;key:number};onToolChange?:(id:ToolFeature|PluginTileId|null)=>void;dictationId?:string;layout?:FeatureLayout;move?:(id:ToolboxId,zone:FeatureZone,before?:ToolboxId,plugins?:readonly PluginTileId[])=>void;resetLayout?:()=>void;layoutAction?:ReactNode;openFeature?:(id:FeatureId)=>void;browserEnabled?:boolean;onDragChange?:(active:boolean,id?:ToolboxId)=>void;installed?:ToolboxPlugin[];onInstalledChange?:(plugins:ToolboxPlugin[])=>void}){
   const en=locale==='en',[tool,setTool]=useState<Tool|null>(null),[plugin,setPlugin]=useState<ToolboxPlugin|null>(null);
   const openPlugin=(entry:ToolboxPlugin)=>{setTool(null);setPlugin(entry);};
   useEffect(()=>{if(startupRequest){setPlugin(null);setTool('startup');}},[startupRequest]);
@@ -64,7 +64,7 @@ export function Toolbox({locale,notice,openSetup,ask,startupRequest=0,toolReques
     move?.(id,'toolbox',before,pluginIds);
     onDragChange?.(false);
   };
-  return <><div className="page-heading"><div><h1>{tool==='capsules'?(en?'Memory capsules':'记忆胶囊'):(en?'Toolbox':'百宝箱')}</h1></div><div className="button-row">{!tool&&!plugin&&layoutAction}{!layoutAction&&resetLayout&&<button className="text-button" onClick={resetLayout}>{en?'Reset layout':'恢复默认布局'}</button>}{(tool||plugin)&&<button className="secondary" onClick={()=>{setTool(null);setPlugin(null);}}><ArrowLeft size={16}/>{en?'All tools':'全部工具'}</button>}</div></div>
+  return <><div className="page-heading"><div><h1>{plugin?.manifest.name??(tool==='capsules'?(en?'Memory capsules':'记忆胶囊'):(en?'Toolbox':'百宝箱'))}</h1></div><div className="button-row">{!tool&&!plugin&&layoutAction}{!layoutAction&&resetLayout&&<button className="text-button" onClick={resetLayout}>{en?'Reset layout':'恢复默认布局'}</button>}{(tool||plugin)&&<button className="secondary" onClick={()=>{setTool(null);setPlugin(null);}}><ArrowLeft size={16}/>{en?'All tools':'全部工具'}</button>}</div></div>
     {plugin?<EmbeddedPlugin plugin={plugin} locale={locale} notice={notice}/>:!tool?<><div className="toolbox-grid" onDragOver={event=>{
       if(event.dataTransfer.types.includes(featureDragType))event.preventDefault();
     }} onDrop={event=>dropTile(event)}>
@@ -75,7 +75,7 @@ export function Toolbox({locale,notice,openSetup,ask,startupRequest=0,toolReques
         const existing=tools.find(tool=>tool.id===id);
         const Icon=entry?pluginIcon(entry.manifest):feature!.icon;
         const title=entry?.manifest.name??(en?feature!.en:feature!.zh);
-        return <button className="panel toolbox-tile" key={id} draggable={!!move} style={{'--feature-accent':accentFor?.(id)} as CSSProperties}
+        return <button className="panel toolbox-tile" key={id} draggable={!!move}
 
           onDragStart={event=>{
             event.dataTransfer.setData(featureDragType,id);
@@ -94,7 +94,7 @@ export function Toolbox({locale,notice,openSetup,ask,startupRequest=0,toolReques
           {existing?.detail&&<span>{existing.detail}</span>}
         </button>;
       })}
-    </div></>:tool==='plugins'?<Plugins en={en} notice={notice} openPlugin={openPlugin} onInstalledChange={onInstalledChange}/>:tool==='dictation'?<Dictation en={en} notice={notice} sheetId={dictationId} ask={ask}/>:tool==='capsules'?<MemoryCapsules locale={locale} notice={notice} embedded/>:tool==='calculator'?<Calculator en={en}/>:tool==='startup'?<StartupGuide en={en} open={openSetup} ask={ask}/>:tool==='wheel'?<SpinWheel en={en}/>:tool==='markdown'?<MarkdownPdf en={en} notice={notice}/>:tool==='timer'||tool==='stopwatch'?<TimeTools en={en} mode={tool}/>:<RandomNumber en={en}/>}</>;
+    </div></>:tool==='plugins'?<Plugins download={download} consumeDownload={consumeDownload} en={en} notice={notice} openPlugin={openPlugin} onInstalledChange={onInstalledChange}/>:tool==='dictation'?<Dictation en={en} notice={notice} sheetId={dictationId} ask={ask}/>:tool==='capsules'?<MemoryCapsules locale={locale} notice={notice} embedded/>:tool==='calculator'?<Calculator en={en}/>:tool==='startup'?<StartupGuide en={en} open={openSetup} ask={ask}/>:tool==='wheel'?<SpinWheel en={en}/>:tool==='markdown'?<MarkdownPdf en={en} notice={notice}/>:tool==='timer'||tool==='stopwatch'?<TimeTools en={en} mode={tool}/>:<RandomNumber en={en}/>}</>;
 }
 function SpinWheel({en}:{en:boolean}){
   const [text,setText]=useState('A\nB\nC\nD'),[rotation,setRotation]=useState(0),[busy,setBusy]=useState(false),[result,setResult]=useState('');

@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {pluginTheme}=require('./plugin-theme.cjs');
-const {normalizeWidgetLayout,availableWidgetBounds,edgeWidgetBounds,desktopWidgetItems,desktopMailItems,widgetTheme,widgetImageColors,widgetSurfaceOpacity}=require('./desktop-widget-state.cjs');
+const {resizedWidgetBounds,normalizeWidgetLayout,availableWidgetBounds,edgeWidgetBounds,desktopWidgetItems,desktopMailItems,widgetTheme,widgetImageColors,widgetSurfaceOpacity}=require('./desktop-widget-state.cjs');
 
 test('restores desktop widget visibility, pinning, and usable geometry after a monitor change',()=>{
  const layout=normalizeWidgetLayout({upcoming:{visible:true,pinned:false,bounds:{x:4800,y:-10,width:340,height:210}},
@@ -11,6 +11,17 @@ test('restores desktop widget visibility, pinning, and usable geometry after a m
  assert.deepEqual(availableWidgetBounds('upcoming',layout.upcoming,{x:0,y:0,width:1920,height:1040}),{x:1580,y:0,width:340,height:210});
  assert.equal(layout.upcoming.pinned,false);
  assert.equal(layout.upcoming.placement,'desktop');
+});
+
+test('keeps the compact Music widget size when restoring saved bounds',()=>{
+ const bounds={x:20,y:30,width:218,height:176};
+ const area={x:0,y:0,width:1920,height:1040};
+ const original={...bounds,width:420,height:340};
+ assert.deepEqual(resizedWidgetBounds('music',original,area,-100,-90),{...bounds,width:320,height:250});
+ assert.deepEqual(resizedWidgetBounds('music',original,area,-500,-500),bounds);
+ const layout=normalizeWidgetLayout({music:{visible:true,bounds},agenda:{visible:true,bounds}});
+ assert.deepEqual(layout.music.bounds,bounds);
+ assert.deepEqual(layout.agenda.bounds,{...bounds,width:260,height:190});
 });
 
 test('separates future schedule, imminent classes, homework deadlines and overdue reminders',()=>{

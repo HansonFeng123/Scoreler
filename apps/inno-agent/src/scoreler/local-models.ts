@@ -3,6 +3,7 @@ export function localEndpoint(url:string){try{return ['localhost','127.0.0.1','[
 export function compactLocalModel(baseUrl:string,id:string){return localEndpoint(baseUrl)&&/minicpm|qwen.*(?:0\.8b|1b|2b|4b)/i.test(id);}
 /** Keep native tool calling, but avoid overwhelming tiny local models with unrelated schemas. */
 export function localToolNames(prompt:string,names:string[]){const groups=[
+ {match:/plugin|plug-in|插件|扩展/i,prefix:['student_plugin_download']},
  {match:/dictation|vocab|definition|默写|听写|词汇|释义/i,prefix:['student_dictation_']},
  {match:/setup|config|provider|api.?key|free.?model|启动|配置|设置|密钥|免费模型|授权码|登录/i,prefix:['student_setup_']},
  {match:/note|draw|diagram|picture|image|笔记|画|图/i,prefix:['student_note_']},
@@ -10,7 +11,8 @@ export function localToolNames(prompt:string,names:string[]){const groups=[
  {match:/calendar|schedule|timetable|deadline|homework|assignment|class|lesson|task|todo|remind|remember to|plan|日历|日程|安排|计划|作业|任务|待办|提醒|上课|截止|课表|几点|哪天|撤销/i,prefix:['student_calendar_']},
  {match:/test|exam|practice|mistake|错题|练习|试卷|考试|测验/i,prefix:['student_exam_','student_mistake_','student_research']},
  {match:/video|视频/i,prefix:['student_video_']},
- {match:/widget|interactive|simulat|comparison card|slider|\bexplain\b|how does|how do|why does|解释|讲解|怎么理解|为什么|explainer|交互|模拟|滑块|对比卡|小组件/i,prefix:['student_study_widget']},
+ {match:/\bmusic\b|\bplaylist\b|\.mp3\b|\.lrc\b|音乐|歌曲|播放列表/i,prefix:['student_music_add','student_workspace_list']},
+ {match:/widget|interactive|simulat|comparison card|slider|button|unit switch|按钮|单位换算|\bexplain\b|how does|how do|why does|解释|讲解|怎么理解|为什么|explainer|交互|模拟|滑块|对比卡|小组件/i,prefix:['student_study_widget']},
  {match:/\b(?:pdf|docx?|word|document|export|handout|report)\b|文档|文件|导出|讲义|报告/i,prefix:['student_document_generate']},
  {match:/\b(?:write|create|edit|update|replace|save|append)\b.*(?:file|downloads|\.txt|\.md|\.json|\.csv)|(?:文件|下载).*(?:写|改|创建|保存)|(?:写|改|创建|保存).*(?:文件|下载)/i,prefix:['student_workspace_write_text']},
  {match:/remember|forget|like|hobb|interest|记住|忘记|喜欢|兴趣/i,prefix:['student_memory_']},

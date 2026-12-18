@@ -1,3 +1,4 @@
+import {importWorkspaceMusic} from './music.js';
 import {capsules,addCapsule,deleteCapsule} from './capsules.js';
 import {permanentNoteLibrary,noteSubject} from './note-library.js';
 import {readFileSync} from 'node:fs';
@@ -25,6 +26,12 @@ export function createStudentTools(directory: string, getConfig?: () => InnoConf
   const mistakePatch=Type.Object({subject:Type.Optional(Type.String()),topic:Type.Optional(Type.String()),question:Type.Optional(Type.String()),answer:Type.Optional(Type.String()),correction:Type.Optional(Type.String()),resolved:Type.Optional(Type.Boolean())});
   const examPatch=Type.Object({title:Type.Optional(Type.String()),subject:Type.Optional(Type.String()),minutes:Type.Optional(Type.Number()),instructions:Type.Optional(Type.String()),questions:Type.Optional(Type.Array(Type.Object({prompt:Type.String(),topic:Type.String(),marks:Type.Integer(),markingPoints:Type.Array(Type.String())})))});
   return [
+    defineTool({
+      name:'student_music_add',label:'Add local music',
+      description:'When asked to add music, import a named audio file from an authorized workspace or a Downloads or local path scope granted by the current user message. Use student_workspace_list to locate exact filenames. Optionally supply a lyrics path in the same scope and a playlist name. Imports a local copy.',
+      parameters:Type.Object({path:Type.String(),folderId:Type.Optional(Type.String()),lyricsPath:Type.Optional(Type.String()),playlist:Type.Optional(Type.String())}),
+      async execute(_id,{path,folderId,lyricsPath,playlist}){return result(await importWorkspaceMusic(directory,path,folderId,lyricsPath,playlist));}
+    }),
     defineTool({
       name:'student_study_widget',label:'Create an interactive study widget',
       description:STUDY_WIDGET_HELP,

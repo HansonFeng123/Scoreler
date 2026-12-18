@@ -9,13 +9,14 @@ async function openSandbox({BrowserWindow,WebContentsView,session,store,id,local
  connection.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));connection.setPermissionCheckHandler(()=>false);connection.setSpellCheckerEnabled(false);
  connection.webRequest.onBeforeRequest((details,callback)=>callback({cancel:details.url!==url&&!(pkg.manifest.apiVersion===2&&details.url.startsWith(SCHEME+'://'+id+'/asset-')&&/^asset-[a-zA-Z0-9_.-]+\.(?:json|js|wasm|onnx|txt)$/.test(details.url.slice((SCHEME+'://'+id+'/').length)))}));connection.on('will-download',event=>event.preventDefault());
  const context=JSON.stringify({apiVersion:pkg.manifest.apiVersion,locale:locale==='zh-CN'?'zh-CN':'en'});
- const boot=`<script>${themeBootstrap(theme)}Object.defineProperty(window,'ScorelerPlugin',{value:Object.freeze({...${context},get theme(){return window.__scorelerPluginTheme;}}),writable:false,configurable:false});for(const key of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])Object.defineProperty(window,key,{value:undefined,writable:false,configurable:false});</script>`;
+ const boot=`<script>${themeBootstrap(theme,Boolean(parent))}Object.defineProperty(window,'ScorelerPlugin',{value:Object.freeze({...${context},get theme(){return window.__scorelerPluginTheme;}}),writable:false,configurable:false});for(const key of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])Object.defineProperty(window,key,{value:undefined,writable:false,configurable:false});</script>`;
  const csp=`default-src 'none'; script-src 'unsafe-inline' ${pkg.manifest.apiVersion===2?"'self' 'wasm-unsafe-eval'":''}; style-src 'unsafe-inline'; img-src data:; connect-src ${pkg.manifest.apiVersion===2?"'self'":"'none'"}; frame-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts`;
  connection.protocol.handle(SCHEME,request=>{let data,status=200,type='text/html; charset=utf-8';try{if(request.url===url)data=boot+pkg.html;else if(pkg.manifest.apiVersion===2&&request.url.startsWith(SCHEME+'://'+id+'/')){const name=request.url.slice((SCHEME+'://'+id+'/').length);data=store.readAsset(id,name);type=name.endsWith('.wasm')?'application/wasm':name.endsWith('.js')?'text/javascript':name.endsWith('.json')?'application/json':'application/octet-stream';}else throw Error();}catch{status=404;data='Not found';}return new Response(data,{status,headers:{'content-type':type,'content-security-policy':csp,'access-control-allow-origin':'*','x-content-type-options':'nosniff','permissions-policy':'camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=()'}});});
  const options={title:pkg.manifest.name+' · Scoreler',width:1050,height:780,minWidth:540,minHeight:460,show,autoHideMenuBar:true,webPreferences:{session:connection,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,sandbox:true,webSecurity:true,devTools:false,spellcheck:false,allowRunningInsecureContent:false}};
  let window;
  if(parent){
   const {EventEmitter}=require('node:events'),view=new WebContentsView({webPreferences:options.webPreferences}),parentContents=parent.webContents;
+  view.setBackgroundColor('#00000000');
   parent.contentView.addChildView(view);view.setVisible(false);
   window=new EventEmitter();window.webContents=view.webContents;window.view=view;window.isDestroyed=()=>view.webContents.isDestroyed();
   let closing=false;
@@ -81,6 +82,6 @@ function createPlugins({app,BrowserWindow,WebContentsView,session,dialog,getWind
    holder.once('closed',()=>{if(widgetViews.get(id)===holder)widgetViews.delete(id);});
   }});
  }
- return {action,store,embedWidget,refreshTheme(){for(const window of windows.values())if(!window.isDestroyed())void window.webContents.executeJavaScript(themeUpdate(getTheme())).catch(()=>{});}};
+ return {action,store,embedWidget,refreshTheme(){for(const window of windows.values())if(!window.isDestroyed())void window.webContents.executeJavaScript(themeUpdate(getTheme(),Boolean(window.view))).catch(()=>{});}};
 }
 module.exports={registerScheme,openSandbox,createPlugins};

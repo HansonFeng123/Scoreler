@@ -1,5 +1,7 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
+import {ChatPluginDownloads,Plugins,type PluginDownload} from './Plugins.js';
+import {useState} from 'react';
 import {ChatStudyWidgets} from './ChatStudyWidgets.js';
 
 const widget={
@@ -16,6 +18,27 @@ const tool=(value:unknown)=>({
 });
 afterEach(cleanup);
 
+it('starts the requested catalog download from chat and presents installation review',async()=>{
+  const entry={id:'graphing-calculator',version:'1.0.0',name:'Graphing calculator'};
+  const review={manifest:{...entry,owner:'Scoreler',scoreler:{min:'1.0.0',max:'2.0.0'}},token:'review-token'};
+  const api=vi.fn(async(action:string)=>action==='review'?review:{catalogue:[],installed:[],appVersion:'1.4.7'});
+  window.scorelerDesktop={plugins:api} as unknown as Window['scorelerDesktop'];
+  function Harness(){
+    const [download,setDownload]=useState<PluginDownload>();
+    return download?<Plugins en notice={()=>{}} download={download}/>:<ChatPluginDownloads en open={setDownload} tools={[{
+      ...tool({}),toolName:'student_plugin_download',result:{pluginDownload:entry},
+    }]}/>;
+  }
+  try{
+    render(<Harness/>);
+    expect(api).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Download Graphing calculator'}));
+    await screen.findByRole('heading',{name:'Review before installing'});
+    expect(api).toHaveBeenCalledWith('review',{id:entry.id,version:entry.version});
+    expect(api.mock.calls.some(([action])=>action==='install')).toBe(false);
+  }finally{delete window.scorelerDesktop;}
+});
+
 it('renders interactive output inline and keeps its state across a restored tool record and later text updates',()=>{
   const {rerender}=render(<ChatStudyWidgets en tools={[tool(widget)]}/>);
   expect(screen.getByRole('heading',{name:widget.title})).toBeTruthy();
@@ -26,6 +49,29 @@ it('renders interactive output inline and keeps its state across a restored tool
   expect(screen.getByText('6 m/s²')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Reset values'}));
   expect(screen.getByText('3.5 m/s²')).toBeTruthy();
+});
+
+it('switches units without changing the quantity and applies a scenario in either display unit',()=>{
+  const {container}=render(<ChatStudyWidgets en tools={[tool({kind:'explainer',title:'Ideal gas',inputs:[
+    {id:'temperature',label:'Temperature',unit:'°C',min:-50,max:100,step:1,value:25,units:[{unit:'K',scale:1,offset:273.15}]},
+    {id:'pressure',label:'Pressure',unit:'atm',min:.5,max:3,step:.5,value:1,units:[{unit:'kPa',scale:101.325}]}
+  ],results:[{label:'Volume',unit:'L',expression:['/',['*',.08206,['+','temperature',273.15]],'pressure']}],
+  visual:{kind:'graph',input:'temperature',result:0},presets:[{label:'Double pressure',values:[{input:'pressure',value:2}]}]})]}/>);
+  const output=container.querySelector('output strong')!;
+  const initial=Number.parseFloat(output.textContent!);
+  fireEvent.click(screen.getByRole('button',{name:'K'}));
+  fireEvent.click(screen.getByRole('button',{name:'kPa'}));
+  const temperature=screen.getByRole('spinbutton',{name:'Temperature (K)'}) as HTMLInputElement;
+  const pressure=screen.getByRole('spinbutton',{name:'Pressure (kPa)'}) as HTMLInputElement;
+  expect(temperature.valueAsNumber).toBe(298.15);
+  expect(pressure.valueAsNumber).toBe(101.325);
+  expect(container.querySelector('.plot-x-label')?.textContent).toBe('Temperature (K)');
+  expect(Number.parseFloat(output.textContent!)).toBe(initial);
+  fireEvent.click(screen.getByRole('button',{name:'Double pressure'}));
+  expect(pressure.valueAsNumber).toBe(202.65);
+  expect(Number.parseFloat(output.textContent!)).toBeCloseTo(initial/2,4);
+  fireEvent.input(pressure,{target:{value:'101.325'}});
+  expect(Number.parseFloat(output.textContent!)).toBe(initial);
 });
 
 it('displays Chinese comparison cards as text and does not interpret model HTML',()=>{

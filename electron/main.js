@@ -557,6 +557,7 @@ function openMainWindow() {
       nodeIntegration: false,
       preload: join(__dirname, "preload.cjs"),
       backgroundThrottling:!process.env.SCORELER_SMOKE_DIR,
+      autoplayPolicy:'no-user-gesture-required',
       zoomFactor: 1,
     },
   });
@@ -813,7 +814,7 @@ app.whenReady().then(async () => {
 
   ensureConfig();
   studyBrowser=setupStudyBrowser({home:innoHome,getMainWindow:()=>mainWindow,getPort:()=>serverPort});
-  mailIntegration=await setupMail({home:innoHome,token:desktopToken,icon:scorelerIcon,getMainWindow:()=>mainWindow,getPort:()=>serverPort,companion,showMainWindow,notificationAPI:timerNotificationAPI});
+  mailIntegration=await setupMail({home:innoHome,token:desktopToken,icon:scorelerIcon,getMainWindow:()=>mainWindow,getPort:()=>serverPort,companion,showMainWindow,getPluginCatalogue:()=>plugins.store.catalogue().plugins.map(entry=>({id:entry.id,name:entry.name,version:entry.releases.at(-1)?.version})),notificationAPI:timerNotificationAPI});
   openLoadingWindow();
   void startConfiguredOllama();
   startServer(() => {void openMainWindow();companion.start();desktopWidgets.start();void startTerminalBridge().catch(()=>{});});

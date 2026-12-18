@@ -57,7 +57,10 @@ async function grantsForPrompt(prompt:string,downloads:string){
    const m=lower.search(/\bdownloads\b|下载/);
    const prefix=clause.slice(0,m);
    const write=firstWrite>=0&&(firstAction<0||firstWrite<firstAction||/\b(?:to|in|into|under)\s+(?:my\s+)?$/i.test(prefix)&&!/\bfrom\s+(?:my\s+)?$/i.test(prefix))&&!/\bfrom\s+(?:my\s+)?$/i.test(prefix);
-   const grant=await grantPath(downloads,write);
+   // Windows can redirect the system Downloads directory to a different drive.
+   // Resolve this trusted alias once and bind the grant to its physical target.
+   const physicalDownloads=await realpath(downloads).catch(()=>null);
+   const grant=physicalDownloads?await grantPath(physicalDownloads,write):undefined;
    if(grant)grants.set(grant.id,{...grant,name:'Downloads'});
   }
   for(const {path,index} of candidates.slice(0,12-grants.size)){

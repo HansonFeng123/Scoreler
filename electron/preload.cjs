@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld("scorelerDesktop", {
  desktopWidgets:(action,value)=>ipcRenderer.invoke('scoreler-desktop-widgets',action,value),
  onDesktopWidgetSettings:fn=>{const listener=(_event,value)=>fn(value);ipcRenderer.on('scoreler-desktop-widget-settings',listener);return()=>ipcRenderer.removeListener('scoreler-desktop-widget-settings',listener);},
  onWidgetContextMenu:fn=>{const listener=(_event,value)=>fn(value);ipcRenderer.on('scoreler-widget-context-menu',listener);return()=>ipcRenderer.removeListener('scoreler-widget-context-menu',listener);},
+ syncMusic:value=>ipcRenderer.invoke('scoreler-music-snapshot',value),
+ onMusicCommand:fn=>{const listener=(_event,value)=>fn(value);ipcRenderer.on('scoreler-music-command',listener);return()=>ipcRenderer.removeListener('scoreler-music-command',listener);},
  onDesktopWidgetOpen:fn=>{const listener=(_event,page)=>fn(page);ipcRenderer.on('scoreler-widget-open',listener);return()=>ipcRenderer.removeListener('scoreler-widget-open',listener);},
  cli:action=>{if(!['state','install','uninstall'].includes(action))return Promise.reject(Error('Invalid terminal action'));return ipcRenderer.invoke('scoreler-cli',action);},
  onPluginProgress:fn=>{const listener=(_event,value)=>fn(value);ipcRenderer.on('scoreler-plugin-progress',listener);return()=>ipcRenderer.removeListener('scoreler-plugin-progress',listener);},

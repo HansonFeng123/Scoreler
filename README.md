@@ -1,5 +1,7 @@
 # Scoreler
 
+Scoreler 1.4.8 adds a local Music library with playlists, synchronized lyrics, agent-assisted imports, and a desktop player. Appearance settings now include Liquid Glass and Frosted Glass.
+
 Scoreler is a personal AI agent focused on studying.
 
 English | [简体中文](README.zh-CN.md)
@@ -332,7 +334,13 @@ The installed updater downloads public GitHub source without sign-in. Private re
 - **Video rendering failure:** check the configured model, browser download access, available disk space and system voice. Generated lesson content needs review for accuracy.
 - **Update failure:** run `git status`, confirm the configured origin/branch and authenticate through Git Credential Manager. Preserve local changes before retrying.
 
+## Local music
+
+Open Music from the sidebar. The main playlist includes every imported track. Use **Add MP3** to choose files, or drop supported audio and matching LRC, SRT, VTT, or text lyrics onto the page. Custom playlists can add existing library tracks or import new MP3s, which also appear in the main playlist. You can ask the agent to add music from a connected workspace or a Downloads location named in your request. Add Music from the Home widget picker to use the compact player or send it to the desktop.
+
 ## Credits and licensing
+
+The Music player uses Chromium’s HTML audio implementation through Electron and Lucide icons (ISC). Its lyric parser and player interface are part of Scoreler. No songs, lyrics, or cover art are bundled.
 
 Scoreler builds on [Inno Agent](https://github.com/hhyqhh/inno-agent), [Pi](https://github.com/earendil-works/pi), [Remotion](https://www.remotion.dev/), [Electron](https://www.electronjs.org/), [React](https://react.dev/), and [Lucide](https://lucide.dev/), together with the dependencies inventoried in [DEPENDENCIES.json](DEPENDENCIES.json).
 

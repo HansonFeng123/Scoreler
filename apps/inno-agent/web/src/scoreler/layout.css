@@ -5,10 +5,6 @@
 :root[data-theme=dark] .scoreler {
   background-color:color-mix(in srgb,#10151c 88%,var(--bg));
   --field:color-mix(in srgb,var(--control) 87%,var(--surface));
-  --glass:color-mix(in srgb,var(--glass-tint,var(--surface)) max(62%,var(--glass-opacity,86%)),transparent);
-}
-:root[data-theme=dark][style*="--custom-background"] .scoreler {
-  background-image:linear-gradient(#0d121cd9,#101521d9),var(--custom-background);
 }
 .scoreler[data-density=compact] {--section-gap:12px}
 .scoreler[data-density=spacious] {--section-gap:26px}
@@ -16,7 +12,7 @@
 :root:has(.scoreler[data-text-size=large]) {font-size:18px}
 .scoreler[data-surface=solid] {--glass:var(--surface);--glass-blur:0px}
 :root[data-theme=dark] .scoreler[data-surface=solid] {--glass:var(--surface)}
-.scoreler[data-surface=solid] :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading,.home-encouragement) {background:var(--surface);backdrop-filter:none}
+.scoreler[data-surface=solid] :is(.sidebar,.panel,.today-primary,.today-detail,.composer,.chat-history,.home-chatbox,.chat,.page-heading,.today-heading) {background:var(--surface);backdrop-filter:none}
 .scoreler[data-sidebar-side=right] .sidebar {inset:0 0 0 auto;border-right:0;border-left:1px solid var(--line)}
 .scoreler[data-sidebar-side=right] .sidebar-toggle svg {transform:scaleX(-1)}
 .scoreler[data-sidebar-side=right] .main-shell {margin-left:0;margin-right:var(--sidebar-span,216px)}
@@ -58,13 +54,15 @@
 .scoreler .today-widget[data-widget-theme=amber] {--widget-color:#bc8847}
 .scoreler.scoreler .today-widget[data-widget-theme] {
   --widget-backing:color-mix(in srgb,var(--surface) 76%,var(--widget-color,var(--surface)));
-  background:color-mix(in srgb,var(--widget-backing) var(--today-widget-opacity,var(--glass-opacity,86%)),transparent);
+  --widget-fill:clamp(18%,calc(100% - (100% - var(--today-widget-opacity,86%)) * 3.7),100%);
+  background-color:color-mix(in srgb,var(--widget-backing) var(--glass-fill),transparent);
 }
-:root[data-theme=dark] .scoreler .today-widget[data-widget-theme] {
-  background:color-mix(in srgb,var(--widget-backing) var(--today-widget-opacity,max(62%,var(--glass-opacity,86%))),transparent);
+.scoreler.scoreler .today-widget[style*="--today-widget-opacity"] {
+  background-color:color-mix(in srgb,var(--widget-backing) var(--widget-fill),transparent);
 }
-.scoreler.scoreler .today-widget[data-widget-theme=app]:not([style*="--today-widget-opacity"]) {background:var(--glass)}
-.scoreler[data-surface=solid] .today-widget:not([style*="--today-widget-opacity"]) {--today-widget-opacity:100%}
+.scoreler.scoreler .today-widget[data-widget-theme=app] {--widget-backing:var(--glass-tint,var(--surface))}
+.scoreler.scoreler[data-surface=frosted] .today-widget {--widget-fill:var(--today-widget-opacity,var(--glass-fill))}
+.scoreler.scoreler[data-surface=solid] .today-widget {background:var(--widget-backing)}
 .today-heading:has(.widget-picker[open]) {position:relative;z-index:10}
 .widget-picker {position:relative}
 .widget-picker summary {cursor:pointer;list-style:none}
@@ -169,7 +167,30 @@
 .scoreler .week-strip>button>span {color:var(--muted)}
 .scoreler .week-strip>button.selected {background:var(--accent-light);color:var(--text)}
 .scoreler .week-strip>button.selected :is(span,strong) {color:var(--text)}
-.scoreler .settings-grid .settings-section {display:grid;gap:12px;align-content:start}
+.scoreler .settings-grid {
+  --settings-panel-gap:24px;
+  --settings-control-gap:12px;
+  --settings-text-gap:8px;
+  --settings-button-gap:8px;
+  gap:var(--settings-panel-gap);
+}
+.scoreler .settings-grid > div {display:grid;gap:var(--settings-panel-gap);min-width:0}
+.scoreler .settings-grid .settings-section {display:grid;gap:var(--settings-control-gap);align-content:start;margin:0}
+.scoreler .settings-section :is(.button-row,.palette-picker > div,.layout-row,.custom-theme-list > div) {gap:var(--settings-button-gap)}
+.scoreler .settings-section > :is(p,h3) + p {margin-block-start:calc(var(--settings-text-gap) - var(--settings-control-gap))}
+.scoreler .settings-section :is(.palette-picker,.custom-theme-list,.custom-background-preview,.glass-transparency,.custom-theme-editor) {margin:0}
+.scoreler .settings-section :is(.glass-transparency,.custom-theme-editor) {padding:0;border:0;min-width:0}
+.scoreler .settings-section .custom-theme-editor,
+.scoreler .settings-section .custom-theme-list {display:grid;gap:var(--settings-control-gap)}
+.scoreler .settings-section .custom-theme-list > div {display:flex;align-items:center;flex-wrap:wrap}
+.scoreler .settings-section .custom-theme-colors {gap:var(--settings-control-gap)}
+.scoreler .settings-section .palette-picker legend {margin-block-end:var(--settings-text-gap)}
+.scoreler .settings-section .palette-picker small {margin-block-start:var(--settings-text-gap)}
+.scoreler .settings-section .custom-theme-editor > .quiet-note {margin-block-start:calc(var(--settings-text-gap) - var(--settings-control-gap))}
+.scoreler .settings-section .glass-transparency > p {margin-block-start:var(--settings-text-gap)}
+.scoreler .settings-section .glass-transparency label > span {display:flex;justify-content:space-between;gap:var(--settings-text-gap)}
+@media(max-width:900px){.scoreler .settings-grid > div {display:contents}}
+
 .scoreler .settings-grid .settings-section :is(p,label,h2,h3) {margin-block:0}
 .scoreler .desktop-widget-settings h2 {display:flex;align-items:center;gap:8px}
 .scoreler .desktop-widget-setting {display:grid;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:0}
@@ -210,3 +231,5 @@
 @media (max-width:770px) {
   .scoreler {--sidebar-span:64px}
 }
+
+.scoreler .settings-section .custom-theme-list[hidden] {display:none}

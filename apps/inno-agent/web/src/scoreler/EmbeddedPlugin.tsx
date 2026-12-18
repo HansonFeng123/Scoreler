@@ -15,5 +15,5 @@ export function EmbeddedPlugin({plugin,locale,notice,compact=false}:{plugin:Tool
   }).catch(e=>{if(active)notice(String(e));});
   return()=>{active=false;stop?.();if(opened)void api('close',{id,viewId}).catch(()=>{});};
  },[plugin.manifest.id,locale,compact]);
- return <section className={compact?"embedded-plugin widget-plugin":"panel embedded-plugin"}>{!compact&&<div className="section-heading"><h2>{plugin.manifest.name}</h2><small>{plugin.manifest.version} · {locale==='en'?'Offline plugin':'离线插件'}</small></div>}<div className="embedded-plugin-slot" ref={slot} aria-label={plugin.manifest.name}>{!ready&&<p role="status">{locale==='en'?'Opening tool…':'正在打开工具…'}</p>}</div></section>;
+ return <section className={compact?"embedded-plugin widget-plugin":"embedded-plugin embedded-plugin-page"}><div className="embedded-plugin-slot" ref={slot} aria-label={plugin.manifest.name}>{!ready&&<p role="status">{locale==='en'?'Opening tool…':'正在打开工具…'}</p>}</div></section>;
 }

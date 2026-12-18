@@ -36,6 +36,9 @@ export const widgetStyles = `
 .study-widget-view .plot-point{fill:var(--result-accent,#C53B49);stroke:var(--widget-surface);stroke-width:2}
 .study-widget-view figcaption{display:grid;gap:3px;font-size:.74rem;font-variant-numeric:tabular-nums}
 .study-widget-view .plot-baseline{opacity:.8}
+.study-widget-view .widget-buttons{display:flex;flex-wrap:wrap;gap:4px;grid-column:1/-1}
+.study-widget-view .widget-buttons button{font:inherit;font-size:.8rem;border:1px solid var(--widget-line);color:var(--widget-text);background:var(--widget-surface);padding:4px 9px;border-radius:6px;cursor:pointer}
+.study-widget-view .widget-buttons button[aria-pressed=true]{background:color-mix(in srgb,var(--study-accent) 20%,var(--widget-surface));border-color:var(--study-ink);font-weight:600}
 .study-widget-view .widget-reset{justify-self:start;color:var(--widget-text);border:1px solid var(--widget-line);background:var(--widget-surface);padding:5px 8px;border-radius:6px;font:inherit;font-size:.76rem;cursor:pointer}
 @container (min-width:570px){.study-widget-view .explainer-layout:has(figure){grid-template-columns:minmax(168px, .75fr) minmax(0,1.25fr)}}
 `;
@@ -79,16 +82,21 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
   const axisNumber=(value:number)=>value!==0&&(Math.abs(value)>=1e5||Math.abs(value)<.001)?scientific.format(value):axisFmt.format(value);
   const withUnit=(n:number,unit?:string)=>Number.isFinite(n)?fmt.format(n)+(unit?' '+unit:''):(en?'Undefined':'未定义');
   const withLabel=(item:{label:string;unit?:string})=>item.label+(item.unit?' ('+item.unit+')':'');
+  const displayUnits=new Map<string,{unit?:string;scale:number;offset:number}>();
+  const shown=(id:string,value:number)=>{const unit=displayUnits.get(id)!;return Number((value*unit.scale+unit.offset).toPrecision(15));};
   const inputs=widget.inputs.map(item=>{
     const group=add(controls,'div',undefined,'explainer-input');
     const label=withLabel(item);
-    add(group,'span',label);
+    const heading=add(group,'span',label);
     const field=add(group,'input');
     field.type='number';
     field.setAttribute('aria-label',label);
     const slider=add(group,'input');
     slider.type='range';
     slider.setAttribute('aria-label',label);
+    const base={unit:item.unit,scale:1,offset:0};
+    const options=[base,...(item.units??[])];
+    displayUnits.set(item.id,base);
     for(const input of [field,slider]){
       input.min=String(item.min);
       input.max=String(item.max);
@@ -100,31 +108,69 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
         ?Number((item.min+Math.min(Math.floor((item.max-item.min)/item.step+1e-8),Math.round((limited-item.min)/item.step))*item.step).toPrecision(15))
         :limited;
     };
+    const sync=()=>{
+      const config=displayUnits.get(item.id)!;
+      heading.textContent=withLabel({label:item.label,unit:config.unit});
+      field.setAttribute('aria-label',heading.textContent);
+      slider.setAttribute('aria-label',heading.textContent);
+      field.min=String(shown(item.id,item.min));field.max=String(shown(item.id,item.max));
+      field.value=String(shown(item.id,values[item.id]!));
+      slider.value=String(values[item.id]);
+      if(item.units)slider.setAttribute('aria-valuetext',withUnit(shown(item.id,values[item.id]!),config.unit));
+    };
+    const fromDisplay=(value:number)=>{const config=displayUnits.get(item.id)!;return (value-config.offset)/config.scale;};
+    if(item.units){
+      const groupButtons=add(group,'div',undefined,'widget-buttons');
+      groupButtons.setAttribute('role','group');groupButtons.setAttribute('aria-label',item.label+(en?' units':'单位'));
+      const buttons=options.map(option=>{const button=add(groupButtons,'button',option.unit);button.type='button';return button;});
+      buttons.forEach((button,index)=>{
+        button.setAttribute('aria-pressed',String(index===0));
+        button.addEventListener('click',()=>{
+          displayUnits.set(item.id,options[index]!);
+          buttons.forEach((entry,i)=>entry.setAttribute('aria-pressed',String(i===index)));
+          sync();refresh();
+        });
+      });
+    }
     const magnitude=Math.max(Math.abs(item.min),Math.abs(item.max));
     const digits=Math.min(15,Math.max(6,Math.ceil(Math.log10(magnitude/(item.max-item.min)))+5));
     slider.addEventListener('input',()=>{
       const value=Number(slider.valueAsNumber.toPrecision(digits));
       values[item.id]=set(value);
-      field.value=String(values[item.id]);
+      sync();
       refresh();
     });
     field.addEventListener('input',()=>{
       const value=field.valueAsNumber;
-      if(!Number.isFinite(value)||value<item.min||value>item.max||field.validity.stepMismatch)return;
-      values[item.id]=value;slider.value=String(value);refresh();
+      if(!Number.isFinite(value)||field.validity.rangeUnderflow||field.validity.rangeOverflow||field.validity.stepMismatch)return;
+      values[item.id]=set(fromDisplay(value));slider.value=String(values[item.id]);
+      if(item.units)slider.setAttribute('aria-valuetext',withUnit(value,displayUnits.get(item.id)!.unit));
+      refresh();
     });
     const commit=()=>{
-      if(Number.isFinite(field.valueAsNumber))values[item.id]=set(field.valueAsNumber);
-      field.value=slider.value=String(values[item.id]);
+      if(Number.isFinite(field.valueAsNumber)&&field.valueAsNumber!==shown(item.id,values[item.id]!))values[item.id]=set(fromDisplay(field.valueAsNumber));
+      sync();
       refresh();
     };
     field.addEventListener('change',commit);
     field.addEventListener('blur',commit);
     field.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();commit();}});
     values[item.id]=item.value;
-    field.value=slider.value=String(item.value);
-    return {item,slider,field};
+    sync();
+    return {item,sync};
   });
+  if(widget.presets){
+    const buttons=add(controls,'div',undefined,'widget-buttons');
+    buttons.setAttribute('role','group');buttons.setAttribute('aria-label',en?'Try a scenario':'尝试情景');
+    for(const preset of widget.presets){
+      const button=add(buttons,'button',preset.label);button.type='button';
+      button.addEventListener('click',()=>{
+        for(const entry of preset.values)values[entry.input]=entry.value;
+        for(const input of inputs)input.sync();
+        refresh();
+      });
+    }
+  }
   const results=add(controls,'div',undefined,'explainer-results');
   const outputs=widget.results.map(result=>{
     const line=add(results,'output');
@@ -136,9 +182,9 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
   const reset=add(controls,'button',en?'Reset values':'重置数值','widget-reset');
   reset.type='button';
   reset.addEventListener('click',()=>{
-    for(const {item,slider,field} of inputs){
+    for(const {item,sync} of inputs){
       values[item.id]=item.value;
-      field.value=slider.value=String(item.value);
+      sync();
     }
     axis=undefined;
     refresh();
@@ -158,7 +204,7 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
     return element;
   }
   const plot=figure&&svgElement(figure,'svg',{viewBox:'0 0 520 220','aria-hidden':'true'});
-  if(figure&&xInput)add(figure,'span',withLabel(xInput),'plot-axis-label plot-x-label');
+  const xLabel=figure&&xInput&&add(figure,'span',withLabel(xInput),'plot-axis-label plot-x-label');
   const caption=figure&&add(figure,'figcaption');
   const reading=caption&&add(caption,'span');
   const baselineLegend=caption&&xInput&&add(caption,'span',en?'Dashed line: starting values':'虚线：初始设置','plot-baseline');
@@ -209,7 +255,9 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
       svgElement(plot,'polygon',{points:`${tip+12*sign},65 ${tip-4*sign},57 ${tip-4*sign},73`,class:'plot-point'});
       return;
     }
-    reading.textContent=xInput.label+' · '+withUnit(values[xInput.id]!,xInput.unit)+'  /  '+chartResult.label+' · '+withUnit(current,chartResult.unit);
+    const unit=displayUnits.get(xInput.id)!.unit;
+    if(xLabel)xLabel.textContent=withLabel({label:xInput.label,unit});
+    reading.textContent=xInput.label+' · '+withUnit(shown(xInput.id,values[xInput.id]!),unit)+'  /  '+chartResult.label+' · '+withUnit(current,chartResult.unit);
     const series=sample(chartResult.expression,xInput,values);
     const plottable=(value:number)=>Number.isFinite(value)&&Math.abs(value)<=1e100;
     const finite=[...series,...baseline,current].filter(plottable);
@@ -231,8 +279,8 @@ export function mountStudyWidget(root:HTMLElement,widget:StudyWidget,en:boolean,
     }
     for(let i=0;i<=4;i++){
       const value=xInput.min+(xInput.max-xInput.min)*i/4,px=x(value);
-      line(px,top,px,bottom,value===0?'plot-zero':'plot-grid');
-      svgElement(plot,'text',{x:px,y:bottom+17,'text-anchor':'middle',class:'plot-tick'}).textContent=axisNumber(value);
+      line(px,top,px,bottom,shown(xInput.id,value)===0?'plot-zero':'plot-grid');
+      svgElement(plot,'text',{x:px,y:bottom+17,'text-anchor':'middle',class:'plot-tick'}).textContent=axisNumber(shown(xInput.id,value));
     }
     const curve=(points:number[],name:string)=>{
       let command='M';
