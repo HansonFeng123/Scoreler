@@ -39,6 +39,7 @@ import type { PersonalBridgeChannelConfig } from "./config.js";
 import { JobStore } from "./scheduler/job-store.js";
 import { CheckInStore } from "./checkins/check-in-store.js";
 import { seedManagedMcpConfig } from "./mcp/mcp-config-store.js";
+import {startPersonalTasks} from './scoreler/personal-runner.js';
 import { CronScheduler } from "./scheduler/cron-scheduler.js";
 import { HttpError, json } from "./server/http-helpers.js";
 import { serveStatic } from "./server/static-serve.js";
@@ -373,6 +374,7 @@ async function ensureBootstrapped(): Promise<void> {
 			},
 		});
 		scheduler.start();
+		if(process.env.INNO_DESKTOP!=='1')startPersonalTasks(dataDir,()=>loadConfig(paths.configPath));
 
 		logger.info({ channels: channelRegistry.all().map((c) => c.name).join(", ") || "none" }, "[inno-server] channels");
 		logger.info({ jobCount: jobStore.list().length }, "[inno-server] jobs loaded");
@@ -951,6 +953,7 @@ function parseSessionFile(filePath: string): { summary: SessionSummary; messages
 		const channels = new Set<SessionChannel>();
 		let createdAt = "";
 		let lastMessageAt = "";
+		let sessionName = "";
 
 		// Aggregator for the in-progress assistant turn. PI splits one assistant
 		// turn into multiple JSONL entries (thinking + toolCalls + toolResults
@@ -974,6 +977,7 @@ function parseSessionFile(filePath: string): { summary: SessionSummary; messages
 		for (const entry of entries) {
 			const timestamp = typeof entry.timestamp === "string" ? entry.timestamp : "";
 			if (!createdAt && timestamp) createdAt = timestamp;
+			if (entry.type === "session_info" && typeof entry.name === "string") sessionName = entry.name;
 			// Detect channel ONLY from structured JSON fields written by the system
 			// (message.channel / message.source / message.api / message.model).
 			// We intentionally do NOT substring-match the raw line for natural-language
@@ -1015,6 +1019,9 @@ function parseSessionFile(filePath: string): { summary: SessionSummary; messages
 			}
 
 			if (!msgObj) continue;
+			// Hide legacy sync reports in the transcript without rewriting saved conversations.
+			if (apiField === 'inno-background' && modelField === 'scheduler' && msgObj.role === 'assistant' &&
+				/^(?:\*\*)?School Sync \/ 学校同步(?:\*\*)?\s+\d{4}-\d\d-\d\dT[^\s]+\s+\d+ assignment updates/.test(textFromContent(msgObj.content))) continue;
 			if (timestamp) lastMessageAt = timestamp;
 			const message = msgObj;
 			const role = message.role;
@@ -1112,7 +1119,7 @@ function parseSessionFile(filePath: string): { summary: SessionSummary; messages
 		const displayMessages = mergeSessionAgentCommands(dataDir, basename(filePath), filtered);
 		const firstUser = displayMessages.find((message) => message.role === "user");
 		const preview = firstUser?.content.trim() ?? "";
-		const name = preview ? (preview.length > 48 ? `${preview.slice(0, 45)}...` : preview) : basename(filePath);
+		const name = sessionName || (preview ? (preview.length > 48 ? `${preview.slice(0, 45)}...` : preview) : basename(filePath));
 		const stat = statSync(filePath);
 		const fallbackTime = stat.mtime.toISOString();
 		return {
@@ -1765,6 +1772,7 @@ process.on("SIGTERM", gracefulShutdown);
 process.on("SIGINT", gracefulShutdown);
 
 server.listen(port, "127.0.0.1", () => {
+	if(process.env.INNO_DESKTOP==='1')startPersonalTasks(dataDir,()=>loadConfig(paths.configPath),ensureBootstrapped);
 	console.log(`[inno-server] listening on http://localhost:${port}`);
 	console.log(`[inno-server] config: ${paths.configPath}`);
 });

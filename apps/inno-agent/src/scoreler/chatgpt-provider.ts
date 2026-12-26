@@ -35,7 +35,7 @@ export function studyRequest(model:string,context:Context){
  return {model,instructions:getCurrentSystemPrompt(transcript.messages),input,...(functions.length?{tools:[{type:'namespace',name:'scoreler',description:'Scoreler local study tools',tools:functions}]}:{})};
 }
 
-export function streamChatGPT(model:Model<any>,context:Context,options?:SimpleStreamOptions){
+export function streamChatGPT(model:Model<any>,context:Context,options?:SimpleStreamOptions, schoolSync=false){
  const allowedTools=getCurrentTools(normalizeContext(context).messages);
  const stream=new AssistantMessageEventStream();
  const output:AssistantMessage={role:'assistant',content:[],api:model.api,provider:model.provider,model:model.id,usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()};
@@ -45,7 +45,7 @@ export function streamChatGPT(model:Model<any>,context:Context,options?:SimpleSt
   try{
    if(!process.send||process.env.INNO_DESKTOP!=='1')throw Error('ChatGPT plan use requires the Scoreler desktop app.');
    options?.signal?.throwIfAborted();stream.push({type:'start',partial:output});
-   const payload={...studyRequest(model.id,context),userTurnId:chatGPTUserTurn()};
+   const payload={...studyRequest(model.id,context),userTurnId:schoolSync?undefined:chatGPTUserTurn(), ...(schoolSync?{schoolSync:true}:{})};
    await fitChatGPTImages(payload,options?.signal);
    options?.signal?.throwIfAborted();
    await new Promise<void>((resolve,reject)=>{

@@ -1047,8 +1047,7 @@ export function getCurrentSessionChannelHint(): RuntimeChannelHint {
  * invoking the LLM. This keeps reminders authored by the assistant side in the
  * visible session history instead of creating a fake user prompt.
  */
-export function appendAssistantNotification(text: string): void {
-	const session = getSession();
+export function appendAssistantNotification(text: string, manager = getSession().sessionManager): void {
 	const message: AssistantMessage = {
 		role: "assistant",
 		content: [{ type: "text", text }],
@@ -1072,7 +1071,7 @@ export function appendAssistantNotification(text: string): void {
 		stopReason: "stop",
 		timestamp: Date.now(),
 	};
-	session.sessionManager.appendMessage(message);
+	manager.appendMessage(message);
 }
 
 /**
@@ -1080,6 +1079,42 @@ export function appendAssistantNotification(text: string): void {
  * session switch and append share one queue slot so a concurrent chat turn
  * cannot switch the singleton runtime between those two operations.
  */
+export function appendSchoolSyncNotification(
+ sessionDir: string, text: string, getPath: () => string | undefined, setPath: (path: string) => void, createOnly=false,
+): Promise<void> {
+ return enqueue(async () => {
+  const path = getPath();
+  if(createOnly && path && existsSync(path))return;
+  const active = _runtime?.session;
+  const manager = path && existsSync(path)
+   ? (active?.sessionFile === path ? active.sessionManager : SessionManager.open(path, sessionDir))
+   : SessionManager.create(_workspaceDir, sessionDir);
+  if (!path || !existsSync(path)) manager.appendSessionInfo('Personal Agent');
+  appendAssistantNotification(text, manager);
+  const saved = manager.getSessionFile();
+  if (saved && saved !== path) setPath(saved);
+ });
+}
+
+export function createDelegatedChat(sessionDir:string, title:string, prompt:string):Promise<string> {
+  return enqueue(async()=>{
+    const manager=SessionManager.create(_workspaceDir,sessionDir);
+    manager.appendSessionInfo(title);
+    manager.appendMessage({role:'user',content:prompt,timestamp:Date.now()});
+    appendAssistantNotification('Working on this task · 正在处理',manager);
+    return basename(manager.getSessionFile()!);
+  });
+}
+
+export function finishDelegatedChat(sessionDir:string,id:string,text:string):Promise<void> {
+  return enqueue(async()=>{
+    const path=join(sessionDir,basename(id));
+    if(!existsSync(path))return;
+    const active=_runtime?.session;
+    appendAssistantNotification(text,active?.sessionFile===path?active.sessionManager:SessionManager.open(path,sessionDir));
+  });
+}
+
 export function appendAssistantNotificationInSession(sessionPath: string, text: string): Promise<void> {
 	return enqueue(async () => {
 		await switchToSession(sessionPath);

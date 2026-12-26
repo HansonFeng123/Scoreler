@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOPIC_UPGRADE_MESSAGE_THRESHOLD, type SessionSummary } from "../session-model.js";
-import { withRecordedTopic } from "./sessions.js";
+import { attributeAgentPrompt, withRecordedTopic } from "./sessions.js";
 
 function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
 	return {
@@ -53,4 +53,15 @@ describe("withRecordedTopic", () => {
 		});
 		expect(result.topicPendingUpgrade).toBe(false);
 	});
+});
+
+it("attributes only the delegated prompt, even when the student repeats its wording", () => {
+	const prompt = {role:"user" as const, content:"Make a test", timestamp:1};
+	const followUp = {...prompt, timestamp:2};
+	const messages = [prompt, followUp];
+	const task = {id:"task",kind:"delegate" as const,status:"done" as const,at:1,prompt:prompt.content};
+	expect(attributeAgentPrompt(messages,task,"Mira")).toEqual([{...prompt, personalAgentAuthor:"Mira"},followUp]);
+	expect(attributeAgentPrompt(messages,task)[0]).toMatchObject({personalAgentAuthor:"Personal Agent"});
+	expect(attributeAgentPrompt(messages)).toEqual(messages);
+	expect(attributeAgentPrompt(messages,{...task,prompt:"Different prompt"})).toEqual(messages);
 });

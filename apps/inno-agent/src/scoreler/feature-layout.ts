@@ -4,7 +4,7 @@ export type ToolFeature=typeof toolFeatures[number];
 export type FeatureId=typeof pageFeatures[number]|ToolFeature;
 export type PluginTileId=`plugin:${string}`;
 export type ToolboxId=FeatureId|PluginTileId;
-export const todayWidgets=['agenda','deadlines','shortcuts','quick-chat','upcoming','email','encouragement','music'] as const;
+export const todayWidgets=['agenda','deadlines','shortcuts','quick-chat','upcoming','email','encouragement','music','school-sync'] as const;
 export type TodayWidget=typeof todayWidgets[number]|PluginTileId;
 export const isTodayWidget=(id:string):id is TodayWidget=>todayWidgets.includes(id as typeof todayWidgets[number])||isPluginTileId(id);
 export const defaultTodayWidgets:readonly TodayWidget[]=['encouragement','agenda','deadlines','shortcuts','quick-chat'];

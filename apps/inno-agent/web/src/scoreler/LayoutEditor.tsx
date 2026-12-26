@@ -11,6 +11,7 @@ export const widgetLabel=(id:typeof todayWidgets[number],en:boolean)=>({
   shortcuts:en?'Study shortcuts':'学习快捷操作','quick-chat':en?'Quick chat':'快速提问',
   upcoming:en?'Upcoming events':'即将到来的日程',email:en?'Recent emails':'最近邮件',
   music:en?'Music':'音乐',
+  'school-sync':en?'School Sync':'学校同步',
   encouragement:en?'Encouragement':'每日鼓励'
 })[id];
 

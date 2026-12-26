@@ -5,6 +5,7 @@ import type { ChatMessage } from "../types/chat.js";
 export type SessionChannel = "cli" | "web" | "feishu" | "qq" | "wechat" | "scheduler" | "unknown";
 
 export interface SessionMeta {
+	personalAgent?: boolean;
 	id: string;
 	name: string;
 	createdAt: string;

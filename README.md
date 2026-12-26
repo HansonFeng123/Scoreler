@@ -1,6 +1,6 @@
 # Scoreler
 
-Scoreler 1.4.8 adds a local Music library with playlists, synchronized lyrics, agent-assisted imports, and a desktop player. Appearance settings now include Liquid Glass and Frosted Glass.
+Scoreler 1.5.0 introduces Personal Agent, a dedicated chat for scheduling reminders, daily study summaries and hourly school checks. Set up your ManageBac classes in Settings → Personal Agent, then ask the agent to sync. It can organize files, add verified deadlines to the calendar and delegate practice tests, notes and videos to separate chats. Scheduled tasks run while Scoreler is open.
 
 Scoreler is a personal AI agent focused on studying.
 
@@ -11,6 +11,14 @@ Scoreler is a local-first desktop study companion for students. It combines plan
 ## Screenshots
 
 The screenshots below use an isolated demonstration profile.
+
+### Personal Agent
+
+![Personal Agent chat with hourly School Sync and a daily study summary](docs/images/en/personal-agent.png)
+
+### School Sync
+
+![Personal Agent settings with an Economics class and hourly sync shortcut](docs/images/en/school-sync.png)
 
 ### Daily planning
 

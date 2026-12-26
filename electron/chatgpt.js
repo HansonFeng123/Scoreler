@@ -65,13 +65,16 @@ export function createChatGPTIntegration({app,safeStorage,shell,dialog,getWindow
   try{
    const payload=message.payload;
    if(!payload||!selected)throw Error('Select a ChatGPT model in Settings before using it.');
-   if(payload.model!==selected)throw Error('The chat model and your saved ChatGPT model differ. Select the model again in Settings → ChatGPT, then retry.');
+   const routine=payload.schoolSync===true&&!payload.userTurnId;
+   const requestedModel=routine?payload.model:selected;
+   if(payload.model!==requestedModel)throw Error('The chat model and your saved ChatGPT model differ. Select the model again in Settings → ChatGPT, then retry.');
    if(Buffer.byteLength(JSON.stringify(payload))>24*1024*1024)throw Object.assign(Error('ChatGPT request entity too large. Try fewer photos per message.'),{code:'request_too_large',status:413});
    const currentSession=await client.getSession();if(!currentSession.sharing)throw Error('ChatGPT plan-use permission is required.');
    // Recheck catalog entitlement each request; never substitute another account/model.
-   const model=(await client.listModels()).find(m=>m.slug===selected);if(!model)throw Error('This model is no longer available to your ChatGPT account.');
+   const model=(await client.listModels()).find(m=>m.slug===requestedModel);if(!model)throw Error('This model is no longer available to your ChatGPT account.');
    if(Array.isArray(payload.input)&&payload.input.some(item=>[item.content,item.output].some(parts=>Array.isArray(parts)&&parts.some(part=>part.type==='input_image')))&&!model.inputModalities?.includes('image'))throw Error('This model does not advertise image input. Choose an image-capable model.');
-   if(effort&&!model.reasoningLevels?.includes(effort))throw Error('This reasoning level is no longer available.');
+   const requestEffort=routine&&requestedModel!==selected?'':effort;
+   if(requestEffort&&!model.reasoningLevels?.includes(requestEffort))throw Error('This reasoning level is no longer available.');
    const candidate=userTurns.get(payload.userTurnId),turn=candidate&&candidate.expires>Date.now()&&candidate.profile===currentSession.profileId&&candidate.model===selected?candidate:undefined;
    const remembered=!!currentSession.profileId&&(turn?consent.skipProfile===currentSession.profileId:consent.backgroundProfile===currentSession.profileId);
    if(!turn?.allowed&&!remembered){
@@ -82,7 +85,7 @@ export function createChatGPTIntegration({app,safeStorage,shell,dialog,getWindow
    if(turn){if(userTurns.get(payload.userTurnId)!==turn)throw Error('ChatGPT request cancelled. This chat turn ended.');turn.allowed=true;}
    controller.signal.throwIfAborted();
    let output=[];
-   const response=await client.streamResponse({model:selected,input:[],instructions:typeof payload.instructions==='string'?payload.instructions:undefined,study:{input:payload.input,tools:payload.tools,...(effort?{reasoning:{effort}}:{})},signal:controller.signal,onDelta:delta=>reply({delta}),onOutput:value=>{output=value;}});
+   const response=await client.streamResponse({model:requestedModel,input:[],instructions:typeof payload.instructions==='string'?payload.instructions:undefined,study:{input:payload.input,tools:payload.tools,...(requestEffort?{reasoning:{effort:requestEffort}}:{})},signal:controller.signal,onDelta:delta=>reply({delta}),onOutput:value=>{output=value;}});
    reply({done:true,text:response.text,output});
   }catch(error){
    // Never propagate SDK/network error objects, request bodies or credentials.

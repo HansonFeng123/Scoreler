@@ -1,4 +1,5 @@
 export interface ChatMessage {
+	personalAgentAuthor?: string;
 	role: "user" | "assistant";
 	content: string;
 	timestamp: number;

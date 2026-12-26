@@ -1,6 +1,8 @@
 import type { IncomingMessage as HttpReq, ServerResponse } from "node:http";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { studentStore } from "../../scoreler/store.js";
+import type { PersonalTask } from "../../scoreler/personal-tasks.js";
 import { buildContextUsage, unavailableContextUsage } from "../../agent/context-usage.js";
 import {
 	applyWorkspaceCwd,
@@ -320,7 +322,12 @@ export async function handleSessionsRoutes(
 					.filter((summary) => summary.messageCount > 0 || (summary.id === currentSessionId && summary.origin === "web"))
 					.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 			: [];
-		json(res, 200, sessions);
+		const store = studentStore(dataDir);
+		const agentFile = store.get<{file:string}>('meta','school-sync-chat')?.file;
+		const agentName = store.get<{name:string}>('meta','personal-agent')?.name;
+		json(res, 200, sessions.map(session => session.id === agentFile
+			? {...session, personalAgent: true, name: agentName || 'Personal Agent'}
+			: session));
 		return true;
 	}
 
@@ -424,15 +431,15 @@ export async function handleSessionsRoutes(
 			withRecordedChannels(parsed.summary, channelMetadata),
 			topicMetadata,
 		);
+		const store = studentStore(dataDir);
+		const task = store.list<PersonalTask>("personal-tasks").find(item => item.kind === "delegate" && item.session === sessionId);
+		const messages = mergeSessionTraces(dataDir, sessionId, mergeSessionAttachments(dataDir, sessionId, parsed.messages));
+		const agentName = store.get<{name:string}>("meta","personal-agent")?.name;
 		json(res, 200, {
 			...summary,
-				messages: mergeSessionTraces(
-					dataDir,
-					sessionId,
-					mergeSessionAttachments(dataDir, sessionId, parsed.messages),
-				),
+			messages: attributeAgentPrompt(messages, task, agentName),
 			messageCount: parsed.messages.length,
-			sessionRevision: sessionRevision(sessionPath),
+			sessionRevision: sessionRevision(sessionPath) + (task ? ":" + (agentName || "") : ""),
 			// Attach any persisted pending question so the frontend can restore
 			// the card after a full process restart (the in-memory turn and its
 			// event replay are gone by then).
@@ -752,4 +759,12 @@ export async function handleSessionsRoutes(
 	}
 
 	return false;
+}
+
+export function attributeAgentPrompt(messages: SessionMessageSummary[], task?: PersonalTask, agentName?: string) {
+	if (task?.kind !== "delegate") return messages;
+	const firstPrompt = messages.find(message => message.role === "user");
+	if (!firstPrompt || firstPrompt.content !== task.prompt) return messages;
+	return messages.map(message => message === firstPrompt
+		? {...message, personalAgentAuthor: agentName || "Personal Agent"} : message);
 }

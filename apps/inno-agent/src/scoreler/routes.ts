@@ -1,3 +1,7 @@
+import {placeSchoolFile} from './school-files.js';
+import {cancelTask,type PersonalTask} from './personal-tasks.js';
+import {appendSchoolSyncNotification} from '../agent/pi-runner.js';
+import {classifySchoolTask} from './school-classification.js';
 import {musicRoute} from './music.js';
 import {appearanceState} from './appearance.js';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +13,7 @@ import {subjectFolders,addSubjectFolder} from './subject-folders.js';
 import {permanentNoteLibrary,noteSubject,deleteLibraryNote} from './note-library.js';
 import { readStudentMemory, saveStudentMemory, forgetStudentMemory } from './memory.js';
 import {videoRecords,videoFile,cancelVideo,deleteVideo} from './videos.js';
-import {createReadStream} from 'node:fs';
+import {createReadStream,existsSync} from 'node:fs';
 import { renameDrawing, saveDrawing, loadDrawing, listWorkspace, uploadWorkspaceFile, createWorkspaceDirectory, resolveStudyItem, canOpenStudyFile, hasLegacyGeneratedDocuments } from './workspace.js';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, basename, join } from 'node:path';
@@ -29,7 +33,49 @@ export async function handleStudentRoutes(req: IncomingMessage, res: ServerRespo
     return value as Record<string,unknown>;
   };
   try {
-    if(pathname==='/api/student/music'||pathname.startsWith('/api/student/music/')){await musicRoute(req,res,method,url,dataDir);
+    if(pathname==='/api/student/personal-agent/tasks'&&method==='GET'){
+      json(res,200,store.list<PersonalTask>('personal-tasks').map(({id,at,status,prompt,session,artifact,output,dailyAt,summary,hourly,kind})=>({id,at,status,prompt,session,artifact,output,dailyAt,summary,hourly,kind})));
+    }else if(pathname.startsWith('/api/student/personal-agent/tasks/')&&method==='DELETE'){
+      json(res,200,cancelTask(store,decodeURIComponent(pathname.split('/').pop()!)));
+    }else if(pathname==='/api/student/personal-agent/session' && method==='POST'){
+      const sessionDir=join(dataDir,'sessions');
+      const saved=store.get<{file:string}>('meta','school-sync-chat');
+      if(!saved?.file || !existsSync(join(sessionDir,basename(saved.file)))){
+        await appendSchoolSyncNotification(sessionDir,'Personal Agent / 个人助手',()=>{
+          const current=store.get<{file:string}>('meta','school-sync-chat');
+          return current?.file ? join(sessionDir,basename(current.file)) : undefined;
+        },path=>store.put('meta',{id:'school-sync-chat',file:basename(path)}),true);
+      }
+      json(res,200,{id:store.get<{file:string}>('meta','school-sync-chat')?.file});
+    }else if(pathname==='/api/student/personal-agent' && (method==='GET'||method==='PUT')){
+      if(method==='PUT'){
+        const {name}=await body(1024);
+        if(typeof name!=='string'||name.length>48||/[\r\n]/.test(name))throw new StudentError('Invalid agent name');
+        store.put('meta',{id:'personal-agent',name:name.trim()});
+      }
+      json(res,200,{name:store.get<{name:string}>('meta','personal-agent')?.name||''});
+    }else if(pathname==='/api/student/school/update'&&method==='POST'){
+      if(!process.env.SCORELER_DESKTOP_TOKEN||req.headers['x-scoreler-desktop-token']!==process.env.SCORELER_DESKTOP_TOKEN){
+        json(res,403,{error:'Use desktop School sync'});return true;
+      }
+      const entry=await body(64000);
+      if(typeof entry.id!=='string'||!/^[a-f0-9]{64}$/.test(entry.id)||!['assignment','file'].includes(String(entry.type))){
+        throw new StudentError('Invalid school update');
+      }
+      const id=entry.id;
+      const {model,...update}=entry;
+      const destination=entry.type==='file'?await placeSchoolFile(dataDir,store,entry,getConfig?.()):undefined;
+      store.transaction(()=>{
+        if(entry.type==='assignment'&&entry.event)store.saveEvent(entry.event,'school-'+id);
+        store.put('school-updates',{...update,id,destination,updatedAt:new Date().toISOString()});
+      });
+      json(res,200,{ok:true});
+    }else if(pathname==='/api/student/school/classify'&&method==='POST'){
+      if(!process.env.SCORELER_DESKTOP_TOKEN||req.headers['x-scoreler-desktop-token']!==process.env.SCORELER_DESKTOP_TOKEN){
+        json(res,403,{error:'Use desktop School sync'});return true;
+      }
+      json(res,200,await classifySchoolTask(getConfig?.(),await body(4000)));
+    }else if(pathname==='/api/student/music'||pathname.startsWith('/api/student/music/')){await musicRoute(req,res,method,url,dataDir);
     }else if(pathname==='/api/student/appearance'&&method==='GET'){json(res,200,store.get('meta','appearance')||{selected:null,themes:[]});
     }else if(pathname==='/api/student/appearance'&&method==='PUT'){const raw=await body();let value;try{value=appearanceState(raw);}catch(error){throw new StudentError((error as Error).message);}store.put('meta',{id:'appearance',...value});json(res,200,value);
     }else if(pathname==='/api/student/feature-layout'&&method==='GET'){json(res,200,featureLayout(store.get('meta','feature-layout')));

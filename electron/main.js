@@ -20,6 +20,8 @@ import terminalHost from './cli-bridge.cjs';
 import terminalInstall from './cli-install.cjs';
 import distributionDefaults from './default-config.cjs';
 import {setupMail} from './mail-integration.js';
+import {setupSchoolSync} from './school-sync.js';
+let disposeSchoolSync;
 import {setupStudyBrowser} from './study-browser.js';
 import { randomBytes } from 'node:crypto';
 import {createCompanion} from './companion.js';
@@ -408,7 +410,7 @@ function openLoadingWindow() {
   loadingWindow = new BrowserWindow({
     show:!process.env.SCORELER_SMOKE_DIR,
     icon: scorelerIcon,
-    title: process.env.SCORELER_PREVIEW?"Scoreler 1.4 — local preview":"Scoreler",
+    title: process.env.SCORELER_PREVIEW?"Scoreler 1.5 — local preview":"Scoreler",
     width: 400,
     height: 280,
     resizable: false,
@@ -544,7 +546,7 @@ function openMainWindow() {
     height: 800,
     minWidth: 800,
     minHeight: 600,
-    title: process.env.SCORELER_PREVIEW?"Scoreler 1.4 — local preview":"Scoreler",
+    title: process.env.SCORELER_PREVIEW?"Scoreler 1.5 — local preview":"Scoreler",
     icon: scorelerIcon,
     autoHideMenuBar: true,
     // Keep the macOS traffic lights, but let the renderer own the area below
@@ -563,7 +565,7 @@ function openMainWindow() {
   });
 
   if(process.env.SCORELER_PREVIEW){
-    mainWindow.on('page-title-updated',event=>{event.preventDefault();mainWindow?.setTitle('Scoreler 1.4 — local preview');});
+    mainWindow.on('page-title-updated',event=>{event.preventDefault();mainWindow?.setTitle('Scoreler 1.5 — local preview');});
   }
   if (process.env.SCORELER_SMOKE_DIR) {
     const output = process.env.SCORELER_SMOKE_DIR;
@@ -732,6 +734,18 @@ async function startServer(onReady) {
   });
 
   chatgpt.attach(serverProcess);
+  const child=serverProcess;
+  child.on('message',message=>{
+    if(message?.type==='scoreler-school-sync-request'&&typeof message.id==='string'){
+      const reply=payload=>{if(child.connected)child.send({type:'scoreler-school-sync-reply',id:message.id,...payload});};
+      void disposeSchoolSync.syncNow().then(result=>reply({result}),error=>reply({error:error.message}));
+      return;
+    }
+    if(message?.type!=='scoreler-personal-reminder'||typeof message.text!=='string'||!timerNotificationAPI.isSupported())return;
+    const reminder=new Notification({title:'Scoreler · Personal Agent',body:message.text.slice(0,300)});
+    reminder.on('click',()=>showMainWindow());
+    reminder.show();
+  });
   attachDocumentPdfRenderer(serverProcess);
   serverProcess.stdout.on("data", (d) => {
     appendServerOutput(d);
@@ -813,6 +827,22 @@ app.whenReady().then(async () => {
   tray.on("click", showMainWindow);
 
   ensureConfig();
+  if(process.env.SCORELER_PREVIEW==='1' && process.env.SCORELER_SCHOOL_DEMO==='1' && !app.isPackaged){
+    const {createSchoolPreview}=await import('../scripts/school-preview.mjs');
+    const syncDir=join(innoHome,'school-sync');
+    const file=join(syncDir,'state.json');
+    mkdirSync(syncDir,{recursive:true});
+    const previous=existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{items:{}};
+    if(previous.url&&!previous.url.startsWith('http://127.0.0.1:'))throw Error('Use a separate school preview profile.');
+    const preview=await createSchoolPreview(previous.url?Number(new URL(previous.url).port):3000,join(syncDir,'demo-published.json'));
+    process.env.SCORELER_SCHOOL_FIXTURE=preview.origin;
+    app.once('before-quit',()=>preview.server.close());
+    const url=preview.origin+'/student';
+    const classes=previous.classes?.length?previous.classes.map(entry=>({...entry,url:preview.origin+new URL(entry.url).pathname})):
+      ['Economics','Chemistry','Physics'].map((name,index)=>({name,url:url+'/classes/'+(101+index)+'/'}));
+    writeFileSync(file,JSON.stringify({...previous,url,classes}));
+  }
+  disposeSchoolSync=setupSchoolSync({BrowserWindow,ipcMain,session,home:innoHome,getWindow:()=>mainWindow,getPort:()=>serverPort,desktopToken});
   studyBrowser=setupStudyBrowser({home:innoHome,getMainWindow:()=>mainWindow,getPort:()=>serverPort});
   mailIntegration=await setupMail({home:innoHome,token:desktopToken,icon:scorelerIcon,getMainWindow:()=>mainWindow,getPort:()=>serverPort,companion,showMainWindow,getPluginCatalogue:()=>plugins.store.catalogue().plugins.map(entry=>({id:entry.id,name:entry.name,version:entry.releases.at(-1)?.version})),notificationAPI:timerNotificationAPI});
   openLoadingWindow();
@@ -833,6 +863,7 @@ app.on("activate", () => {
 app.on("before-quit", () => {
   isQuitting = true;
   mailIntegration?.dispose();
+  disposeSchoolSync?.();
   studyBrowser?.dispose();
   countdownNotifications.dispose();
   companion.dispose();

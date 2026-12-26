@@ -233,3 +233,13 @@
 }
 
 .scoreler .settings-section .custom-theme-list[hidden] {display:none}
+
+@container (min-width:641px) {
+  .scoreler .chat-history {overflow-y:auto;min-height:0}
+  .scoreler .chat-history .history-heading {margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+}
+
+.scoreler .personal-tasks{padding:8px 24px;max-height:30%;overflow:auto;border-bottom:1px solid var(--line)}
+.scoreler .personal-tasks summary{cursor:pointer;font-weight:600}
+.scoreler .personal-tasks>div{display:flex;gap:12px;align-items:center;padding:8px 0;overflow-wrap:anywhere}
+.scoreler .personal-tasks>div span{flex:1}

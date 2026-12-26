@@ -138,7 +138,7 @@ export function TodayWidgets({en,layout,content,pluginLabels,header,ready,onChan
     if(active?.pointer!==event.pointerId)return;
     if(Math.hypot(event.clientX-active.x,event.clientY-active.y)<4){cancelGesture();return;}
     dragged.current=active.id;
-    if(active.kind==='move'&&onDesktop&&(event.clientX<0||event.clientY<0||event.clientX>=innerWidth||event.clientY>=innerHeight)){
+    if(active.kind==='move'&&active.id!=='school-sync'&&onDesktop&&(event.clientX<0||event.clientY<0||event.clientX>=innerWidth||event.clientY>=innerHeight)){
       cancelGesture();
       onDesktop(active.id,'drag');
       return;
@@ -253,7 +253,7 @@ export function TodayWidgets({en,layout,content,pluginLabels,header,ready,onChan
       </select></label>
       <label>{en?'Transparency':'透明度'}<input type="range" min={0} max={90} value={menuAppearance?.transparency??0}
         onChange={e=>update(settings.id,{transparency:e.target.valueAsNumber})}/></label>
-      {onDesktop&&<button type="button" className="text-button" onClick={()=>{onDesktop(settings.id,'button');setSettings(null);}}>
+      {onDesktop&&settings.id!=='school-sync'&&<button type="button" className="text-button" onClick={()=>{onDesktop(settings.id,'button');setSettings(null);}}>
         {en?'Show on desktop':'在桌面显示'}
       </button>}
       <button type="button" className="text-button" onClick={()=>{
